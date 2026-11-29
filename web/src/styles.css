@@ -496,11 +496,17 @@ button.danger { color: var(--danger); border-color: var(--danger); }
 .review-edit-grid {
   display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px;
 }
-.review-edit-grid label {
+.review-edit-grid label, .review-edit-grid .review-edit-field {
   display: flex; flex-direction: column; gap: 3px; font-size: 12px; font-weight: 700; color: var(--muted);
 }
 .review-edit-grid input, .review-edit-grid select {
   width: 100%; min-height: 38px; padding: 6px 8px; font-size: 15px;
+}
+.review-edit-grid .segmented {
+  width: 100%; margin-bottom: 0;
+}
+.review-edit-grid .segmented button {
+  flex: 1; min-height: 36px; padding: 6px 8px; font-size: 14px;
 }
 
 .review-card-foot {
@@ -1047,7 +1053,7 @@ button.danger { color: var(--danger); border-color: var(--danger); }
   font-size: 12px;
   color: var(--muted);
 }
-.sd-edit-grid input {
+.sd-edit-grid input, .sd-edit-grid select {
   width: 100%;
   min-height: 36px;
   padding: 6px 8px;

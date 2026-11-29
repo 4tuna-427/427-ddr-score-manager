@@ -1,14 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Link, useSearchParams } from 'react-router-dom'
+import { useSearchParams } from 'react-router-dom'
 import { browseCharts, getBrowseFacets, type BrowseItem } from '../lib/api'
 import { fetchUpToCount, getDataVersion, getPageCache, setPageCache, useScrollRestore } from '../lib/dataCache'
 import { exRatePercent } from '../lib/stats'
-import { fcLabel, flareBadgeClass, highlightFlareRank } from '../lib/badges'
+import { fcLabel, highlightFlareRank } from '../lib/badges'
+import { LEVEL_OPTIONS, difficultiesForStyle } from '../lib/ddrOptions'
 import { fmtDate } from '../components/ScoreList'
-import { DiffBadge } from '../components/DiffBadge'
-import JacketThumb from '../components/JacketThumb'
+import { ChartCard } from '../components/ChartCard'
 
-const DIFFS = ['BEGINNER', 'BASIC', 'DIFFICULT', 'EXPERT', 'CHALLENGE']
 const PAGE = 50
 
 interface BrowseListCache {
@@ -40,10 +39,14 @@ function loadFilters(): SavedFilters {
     const raw = localStorage.getItem(FILTER_KEY)
     if (raw) {
       const parsed = JSON.parse(raw) as Partial<Omit<SavedFilters, 'style'> & { style?: string }>
+      const style: 'SP' | 'DP' = parsed.style === 'DP' ? 'DP' : 'SP'
+      const rawDiff = parsed.difficulty ?? DEFAULT_FILTERS.difficulty
+      const difficulty = style === 'DP' && rawDiff === 'BEGINNER' ? '' : rawDiff
       return {
         ...DEFAULT_FILTERS,
         ...parsed,
-        style: parsed.style === 'DP' ? 'DP' : 'SP',
+        style,
+        difficulty,
       }
     }
   } catch { /* storage unavailable: fall through to defaults */ }
@@ -204,7 +207,10 @@ export function BrowsePage() {
                 type="button"
                 className={style === s ? 'active' : ''}
                 aria-pressed={style === s}
-                onClick={() => setStyle(s)}
+                onClick={() => {
+                  setStyle(s)
+                  if (s === 'DP' && difficulty === 'BEGINNER') setDifficulty('')
+                }}
               >
                 {s}
               </button>
@@ -252,11 +258,11 @@ export function BrowsePage() {
           <div className="filter-grid">
             <select value={difficulty} onChange={(e) => setDifficulty(e.target.value)} aria-label="難易度">
               <option value="">難易度すべて</option>
-              {DIFFS.map((d) => <option key={d} value={d}>{d}</option>)}
+              {difficultiesForStyle(style).map((d) => <option key={d} value={d}>{d}</option>)}
             </select>
             <select value={level} onChange={(e) => setLevel(e.target.value)} aria-label="レベル">
               <option value="">レベルすべて</option>
-              {Array.from({ length: 19 }, (_, i) => i + 1).map((n) => <option key={n} value={n}>Lv.{n}</option>)}
+              {LEVEL_OPTIONS.map((n) => <option key={n} value={n}>Lv.{n}</option>)}
             </select>
             <select value={version} onChange={(e) => setVersion(e.target.value)} aria-label="バージョン">
               <option value="">バージョンすべて</option>
@@ -306,47 +312,30 @@ export function BrowsePage() {
           const rate = it.best_ex_score != null ? exRatePercent({ ex_score: it.best_ex_score, chart_max_ex: it.max_ex }) : null
           const fc = fcLabel(it.best_lamp)
           const flare = highlightFlareRank(it.best_flare_rank, null)
-          const hasMeta = it.notes != null || Boolean(it.bpm) || (it.plays != null && it.last_played != null)
+          const metaTail = it.plays != null && it.last_played != null
+            ? `${it.plays}プレイ ・ 最終 ${fmtDate(it.last_played)}`
+            : null
           return (
             <li key={it.chart_id}>
-              <Link to={`/charts/${encodeURIComponent(it.chart_id)}`} className="browse-card">
-                <JacketThumb songId={it.song_id} hasJacket={it.has_jacket} size={52} placeholder />
-                <div className="browse-card-body">
-                  <div className="browse-card-head">
-                    <span className="browse-card-title" title={it.title}>{it.title}</span>
-                    <span className="browse-card-score-group">
-                      {it.best_score != null ? (
-                        <>
-                          {it.best_rank && <span className="browse-card-rank">{it.best_rank}</span>}
-                          <span className="browse-card-score">{it.best_score.toLocaleString()}</span>
-                          {rate != null && <span className="browse-card-ex muted">{rate}%</span>}
-                        </>
-                      ) : (
-                        <span className="browse-unplayed">未プレイ</span>
-                      )}
-                    </span>
-                  </div>
-                  <div className="browse-card-badges">
-                    <DiffBadge style={it.play_style} difficulty={it.difficulty} level={it.level} />
-                    {it.category && <span className={`badge cat-${it.category.toLowerCase()}`}>{it.category}</span>}
-                    {(fc || flare) && (
-                      <span className="browse-card-status">
-                        {fc && <span className={`badge fc-badge fc-${fc.toLowerCase()}`}>{fc}</span>}
-                        {flare && <span className={`badge flare-badge ${flareBadgeClass(flare)}`}>{flare}</span>}
-                      </span>
-                    )}
-                  </div>
-                  {hasMeta && (
-                    <div className="browse-card-meta muted">
-                      {it.notes != null && <span>{it.notes.toLocaleString()}ノーツ</span>}
-                      {it.bpm && <span>BPM {it.bpm}</span>}
-                      {it.plays != null && it.last_played != null && (
-                        <span>{it.plays}プレイ ・ 最終 {fmtDate(it.last_played)}</span>
-                      )}
-                    </div>
-                  )}
-                </div>
-              </Link>
+              <ChartCard
+                to={`/charts/${encodeURIComponent(it.chart_id)}`}
+                songId={it.song_id}
+                hasJacket={it.has_jacket}
+                title={it.title}
+                playStyle={it.play_style}
+                difficulty={it.difficulty}
+                level={it.level}
+                category={it.category}
+                score={it.best_score}
+                rank={it.best_rank}
+                exRate={rate}
+                showUnplayed
+                fc={fc}
+                flareRank={flare}
+                notes={it.notes}
+                bpm={it.bpm}
+                metaTail={metaTail}
+              />
             </li>
           )
         })}

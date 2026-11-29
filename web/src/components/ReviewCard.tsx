@@ -10,13 +10,13 @@ import {
   selectPlayer,
   type Score,
 } from '../lib/api'
+import { LEVEL_OPTIONS, difficultiesForStyle, withCurrentOption } from '../lib/ddrOptions'
 import { DiffBadge, diffLabel } from './DiffBadge'
 import { fmtDate } from './ScoreList'
 import { ReviewImage } from './ReviewImage'
 import { ReviewReasonBadges } from './ReviewReasonBadges'
 import { SongSearchPanel } from './SongSearchPanel'
 
-const DIFFS = ['BEGINNER', 'BASIC', 'DIFFICULT', 'EXPERT', 'CHALLENGE'] as const
 const MASTER_REPO_URL = 'https://github.com/4tuna-427/ddr-song-data'
 
 function isMasterRelated(score: Score): boolean {
@@ -87,11 +87,12 @@ export function ReviewCard({ score, onReload, onError }: ReviewCardProps) {
   const [panel, setPanel] = useState<'none' | 'search' | 'custom' | 'edit'>('none')
 
   // Custom song registration state
+  const initialCustomStyle: 'SP' | 'DP' = score.play_style === 'DP' ? 'DP' : 'SP'
   const [customTitle, setCustomTitle] = useState(score.raw_title || '')
   const [customArtist, setCustomArtist] = useState('')
-  const [customStyle, setCustomStyle] = useState<'SP' | 'DP'>(score.play_style === 'DP' ? 'DP' : 'SP')
+  const [customStyle, setCustomStyle] = useState<'SP' | 'DP'>(initialCustomStyle)
   const [customDiff, setCustomDiff] = useState<string>(
-    (DIFFS as readonly string[]).includes(score.difficulty) ? score.difficulty : 'EXPERT',
+    difficultiesForStyle(initialCustomStyle).includes(score.difficulty) ? score.difficulty : 'EXPERT',
   )
   const [customLevel, setCustomLevel] = useState(score.level != null ? String(score.level) : '')
 
@@ -391,28 +392,39 @@ export function ReviewCard({ score, onReload, onError }: ReviewCardProps) {
             <input value={customArtist} onChange={(e) => setCustomArtist(e.target.value)} />
           </label>
           <div className="review-edit-grid">
-            <label>
-              プレイスタイル
-              <select value={customStyle} onChange={(e) => setCustomStyle(e.target.value as 'SP' | 'DP')}>
-                <option value="SP">SP</option>
-                <option value="DP">DP</option>
-              </select>
-            </label>
+            <div className="review-edit-field">
+              <span>プレイスタイル</span>
+              <div className="segmented" role="group" aria-label="プレイスタイル">
+                {(['SP', 'DP'] as const).map((s) => (
+                  <button
+                    key={s}
+                    type="button"
+                    className={customStyle === s ? 'active' : ''}
+                    aria-pressed={customStyle === s}
+                    onClick={() => {
+                      setCustomStyle(s)
+                      if (s === 'DP' && customDiff === 'BEGINNER') setCustomDiff('BASIC')
+                    }}
+                  >
+                    {s}
+                  </button>
+                ))}
+              </div>
+            </div>
             <label>
               難易度
               <select value={customDiff} onChange={(e) => setCustomDiff(e.target.value)}>
-                {DIFFS.map((d) => <option key={d} value={d}>{d}</option>)}
+                {difficultiesForStyle(customStyle).map((d) => <option key={d} value={d}>{d}</option>)}
               </select>
             </label>
             <label>
               レベル
-              <input
-                type="number"
-                inputMode="numeric"
-                value={customLevel}
-                onChange={(e) => setCustomLevel(e.target.value)}
-                placeholder="16"
-              />
+              <select value={customLevel} onChange={(e) => setCustomLevel(e.target.value)}>
+                <option value="">未設定</option>
+                {withCurrentOption(LEVEL_OPTIONS.map(String), customLevel).map((lv) => (
+                  <option key={lv} value={lv}>Lv.{lv}</option>
+                ))}
+              </select>
             </label>
           </div>
           <button type="submit" className="primary" disabled={busy}>登録してリンク</button>
@@ -440,18 +452,26 @@ export function ReviewCard({ score, onReload, onError }: ReviewCardProps) {
             </label>
             <label>
               レベル
-              <input
-                inputMode="numeric"
+              <select
                 value={editForm.level}
                 onChange={(e) => setEditForm((f) => ({ ...f, level: e.target.value }))}
-              />
+              >
+                <option value="">未設定</option>
+                {withCurrentOption(LEVEL_OPTIONS.map(String), editForm.level).map((lv) => (
+                  <option key={lv} value={lv}>Lv.{lv}</option>
+                ))}
+              </select>
             </label>
             <label>
               難易度
-              <input
+              <select
                 value={editForm.difficulty}
                 onChange={(e) => setEditForm((f) => ({ ...f, difficulty: e.target.value }))}
-              />
+              >
+                {withCurrentOption(difficultiesForStyle(score.play_style), editForm.difficulty).map((d) => (
+                  <option key={d} value={d}>{d}</option>
+                ))}
+              </select>
             </label>
             <label>
               Marvelous

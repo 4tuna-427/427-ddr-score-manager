@@ -5,10 +5,18 @@ import {
   type Score,
 } from '../lib/api'
 import { getDataVersion, getPageCache, setPageCache } from '../lib/dataCache'
-import { fcLabel, flareBadgeClass } from '../lib/badges'
+import { fcLabel } from '../lib/badges'
+import {
+  CLEAR_LAMP_OPTIONS,
+  FLARE_RANK_OPTIONS,
+  LEVEL_OPTIONS,
+  RANK_OPTIONS,
+  difficultiesForStyle,
+  withCurrentOption,
+} from '../lib/ddrOptions'
 import { fmtDate } from '../components/ScoreList'
-import { DiffBadge, diffLabel } from '../components/DiffBadge'
-import JacketThumb from '../components/JacketThumb'
+import { ChartCard } from '../components/ChartCard'
+import { diffLabel } from '../components/DiffBadge'
 import { JudgeBar } from '../components/JudgeBar'
 import { ReviewImage } from '../components/ReviewImage'
 import { ReviewReasonBadges } from '../components/ReviewReasonBadges'
@@ -264,40 +272,27 @@ export function ScoreDetailPage() {
 
   return (
     <div className="score-detail">
-      {/* Top Song & Chart Card (same visual language as ChartPage) */}
-      <div className="chart-head">
-        <JacketThumb songId={score.song_id ?? ''} hasJacket={score.song_id ? score.has_jacket : 0} size={52} placeholder />
-        <div className="browse-card-body">
-          <div className="browse-card-head">
-            <h1 className="browse-card-title" title={title}>{title}</h1>
-            <span className="browse-card-score-group">
-              {score.rank && <span className="browse-card-rank">{score.rank}</span>}
-              <span className="browse-card-score">{score.score.toLocaleString()}</span>
-              {exRate != null && <span className="browse-card-ex muted">{exRate}%</span>}
-            </span>
-          </div>
-          <div className="browse-card-badges">
-            <DiffBadge style={score.play_style} difficulty={score.difficulty} level={displayLevel} />
-            {score.category && <span className={`badge cat-${score.category.toLowerCase()}`}>{score.category}</span>}
-            <span className="browse-card-status">
-              {fc && <span className={`badge fc-badge fc-${fc.toLowerCase()}`}>{fc}</span>}
-              {!fc && isFailed && <span className="badge sd-failed-badge">FAILED</span>}
-              {!fc && score.clear_lamp?.toUpperCase() === 'LIFE4' && <span className="badge">LIFE4</span>}
-              {showFlare && score.flare_rank && (
-                <span className={`badge flare-badge ${flareBadgeClass(score.flare_rank)}`}>
-                  {score.flare_rank}
-                </span>
-              )}
-            </span>
-          </div>
-          <div className="browse-card-meta muted">
-            {score.artist && <span>{score.artist}</span>}
-            {score.chart_notes != null && <span>{score.chart_notes.toLocaleString()}ノーツ</span>}
-            {score.bpm && <span>BPM {score.bpm}</span>}
-            <span>{fmtDate(score.played_at)}</span>
-          </div>
-        </div>
-      </div>
+      {/* Top Song & Chart Card */}
+      <ChartCard
+        asHeading
+        songId={score.song_id ?? ''}
+        hasJacket={score.song_id ? score.has_jacket : 0}
+        title={title}
+        playStyle={score.play_style}
+        difficulty={score.difficulty}
+        level={displayLevel}
+        category={score.category}
+        score={score.score}
+        rank={score.rank}
+        exRate={exRate}
+        fc={fc}
+        clearLamp={score.clear_lamp}
+        showNonFcLamp
+        flareRank={showFlare ? score.flare_rank : null}
+        notes={score.chart_notes}
+        bpm={score.bpm}
+        metaTail={fmtDate(score.played_at)}
+      />
 
       {/* Quick Action Bar */}
       <div className="sd-actions">
@@ -359,39 +354,62 @@ export function ScoreDetailPage() {
             </label>
             <label>
               ランク
-              <input
+              <select
                 value={editForm.rank}
                 onChange={(e) => setEditForm({ ...editForm, rank: e.target.value })}
-              />
+              >
+                <option value="">未設定</option>
+                {withCurrentOption(RANK_OPTIONS, editForm.rank).map((r) => (
+                  <option key={r} value={r}>{r}</option>
+                ))}
+              </select>
             </label>
             <label>
               クリアランプ
-              <input
+              <select
                 value={editForm.clear_lamp}
                 onChange={(e) => setEditForm({ ...editForm, clear_lamp: e.target.value })}
-              />
+              >
+                <option value="">未設定</option>
+                {withCurrentOption(CLEAR_LAMP_OPTIONS, editForm.clear_lamp).map((l) => (
+                  <option key={l} value={l}>{l}</option>
+                ))}
+              </select>
             </label>
             <label>
               フレアランク
-              <input
+              <select
                 value={editForm.flare_rank}
                 onChange={(e) => setEditForm({ ...editForm, flare_rank: e.target.value })}
-              />
+              >
+                <option value="">なし</option>
+                {withCurrentOption(FLARE_RANK_OPTIONS, editForm.flare_rank).map((f) => (
+                  <option key={f} value={f}>{f}</option>
+                ))}
+              </select>
             </label>
             <label>
               難易度
-              <input
+              <select
                 value={editForm.difficulty}
                 onChange={(e) => setEditForm({ ...editForm, difficulty: e.target.value })}
-              />
+              >
+                {withCurrentOption(difficultiesForStyle(score.play_style), editForm.difficulty).map((d) => (
+                  <option key={d} value={d}>{d}</option>
+                ))}
+              </select>
             </label>
             <label>
               レベル
-              <input
-                inputMode="numeric"
+              <select
                 value={editForm.level}
                 onChange={(e) => setEditForm({ ...editForm, level: e.target.value })}
-              />
+              >
+                <option value="">未設定</option>
+                {withCurrentOption(LEVEL_OPTIONS.map(String), editForm.level).map((lv) => (
+                  <option key={lv} value={lv}>Lv.{lv}</option>
+                ))}
+              </select>
             </label>
             <label>
               MAX COMBO

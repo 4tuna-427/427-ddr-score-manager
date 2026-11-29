@@ -5,11 +5,10 @@ import { getChartHistory, type ChartHistory } from '../lib/api'
 import { getDataVersion, getPageCache, setPageCache, useScrollRestore } from '../lib/dataCache'
 import { useIsDark } from '../lib/theme'
 import { exRatePercent, FLARE_ORDER, LAMP_ORDER } from '../lib/stats'
-import { fcLabel, flareBadgeClass, highlightFlareRank } from '../lib/badges'
+import { fcLabel, highlightFlareRank } from '../lib/badges'
 import { fmtDate } from '../components/ScoreList'
 import { ScoreRowLink } from '../components/ScoreRow'
-import { DiffBadge } from '../components/DiffBadge'
-import JacketThumb from '../components/JacketThumb'
+import { ChartCard } from '../components/ChartCard'
 
 export function ChartPage() {
   const dark = useIsDark()
@@ -94,48 +93,31 @@ export function ChartPage() {
   const fc = fcLabel(bestLamp)
   const flare = highlightFlareRank(bestFlare, null)
   const lastPlayed = items.length > 0 ? items[items.length - 1].played_at : null
-  const hasMeta = chart.notes != null || Boolean(chart.bpm) || (items.length > 0 && lastPlayed != null)
+  const metaTail = items.length > 0 && lastPlayed != null
+    ? `${items.length}プレイ ・ 最終 ${fmtDate(lastPlayed)}`
+    : null
 
   return (
     <div>
-      <div className="chart-head">
-        <JacketThumb songId={chart.song_id} hasJacket={chart.has_jacket} size={52} placeholder />
-        <div className="browse-card-body">
-          <div className="browse-card-head">
-            <h1 className="browse-card-title" title={title}>{title}</h1>
-            <span className="browse-card-score-group">
-              {bestScore != null ? (
-                <>
-                  {bestRank && <span className="browse-card-rank">{bestRank}</span>}
-                  <span className="browse-card-score">{bestScore.toLocaleString()}</span>
-                  {bestExRate != null && <span className="browse-card-ex muted">{bestExRate}%</span>}
-                </>
-              ) : (
-                <span className="browse-unplayed">未プレイ</span>
-              )}
-            </span>
-          </div>
-          <div className="browse-card-badges">
-            <DiffBadge style={chart.play_style} difficulty={chart.difficulty} level={chart.level} />
-            {chart.category && <span className={`badge cat-${chart.category.toLowerCase()}`}>{chart.category}</span>}
-            {(fc || flare) && (
-              <span className="browse-card-status">
-                {fc && <span className={`badge fc-badge fc-${fc.toLowerCase()}`}>{fc}</span>}
-                {flare && <span className={`badge flare-badge ${flareBadgeClass(flare)}`}>{flare}</span>}
-              </span>
-            )}
-          </div>
-          {hasMeta && (
-            <div className="browse-card-meta muted">
-              {chart.notes != null && <span>{chart.notes.toLocaleString()}ノーツ</span>}
-              {chart.bpm && <span>BPM {chart.bpm}</span>}
-              {items.length > 0 && lastPlayed != null && (
-                <span>{items.length}プレイ ・ 最終 {fmtDate(lastPlayed)}</span>
-              )}
-            </div>
-          )}
-        </div>
-      </div>
+      <ChartCard
+        asHeading
+        songId={chart.song_id}
+        hasJacket={chart.has_jacket}
+        title={title}
+        playStyle={chart.play_style}
+        difficulty={chart.difficulty}
+        level={chart.level}
+        category={chart.category}
+        score={bestScore}
+        rank={bestRank}
+        exRate={bestExRate}
+        showUnplayed
+        fc={fc}
+        flareRank={flare}
+        notes={chart.notes}
+        bpm={chart.bpm}
+        metaTail={metaTail}
+      />
       <div className="card">
         <div className="chart-trend-head">
           <h2>スコア遷移</h2>
