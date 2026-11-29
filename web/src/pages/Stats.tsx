@@ -1,10 +1,9 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Bar, BarChart, CartesianGrid, Legend, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
-import { getCloseCalls, getStats, getTargets, getVersus, type AchievementBucket, type CloseCall, type StatsResponse, type Target, type VersusResponse } from '../lib/api'
+import { getCloseCalls, getStats, getVersus, type AchievementBucket, type CloseCall, type StatsResponse, type VersusResponse } from '../lib/api'
 import { getDataVersion, getPageCache, setPageCache, useScrollRestore } from '../lib/dataCache'
 import { useIsDark } from '../lib/theme'
-import { LAMP_ORDER } from '../lib/stats'
 import { DiffBadge } from '../components/DiffBadge'
 import { CoverageMap, JudgeTrendChart, LevelMonthlyChart } from '../components/StatGraphs'
 import { fmtDate } from '../components/ScoreList'
@@ -76,7 +75,6 @@ function Progress({ played, total }: { played: number; total: number }) {
 interface StatsCache {
   data: StatsResponse
   closeCalls: CloseCall[]
-  targets: Target[]
   versus: VersusResponse
 }
 
@@ -87,7 +85,6 @@ export function StatsPage() {
   const [error, setError] = useState('')
   const [style, setStyle] = useState<'SP' | 'DP'>('SP')
   const [closeCalls, setCloseCalls] = useState<CloseCall[] | null>(() => cached?.data.closeCalls ?? null)
-  const [targets, setTargets] = useState<Target[] | null>(() => cached?.data.targets ?? null)
   const [versus, setVersus] = useState<VersusResponse | null>(() => cached?.data.versus ?? null)
 
   useScrollRestore('stats', Boolean(data))
@@ -97,14 +94,13 @@ export function StatsPage() {
     let alive = true
     const statsP = getStats().then((s) => { if (alive) setData(s); return s })
     const ccP = getCloseCalls().then((r) => r.items).catch(() => [] as CloseCall[]).then((cc) => { if (alive) setCloseCalls(cc); return cc })
-    const tgP = getTargets().then((r) => r.items).catch(() => [] as Target[]).then((tg) => { if (alive) setTargets(tg); return tg })
     const vsP = getVersus().catch(() => ({ opponents: [], recent: [] } as VersusResponse)).then((vs) => { if (alive) setVersus(vs); return vs })
     statsP.catch((e) => {
       if (alive && !cached) setError(e instanceof Error ? e.message : '読み込みに失敗しました')
     })
-    Promise.all([statsP, ccP, tgP, vsP])
-      .then(([s, cc, tg, vs]) => {
-        if (alive) setPageCache<StatsCache>('stats', { data: s, closeCalls: cc, targets: tg, versus: vs })
+    Promise.all([statsP, ccP, vsP])
+      .then(([s, cc, vs]) => {
+        if (alive) setPageCache<StatsCache>('stats', { data: s, closeCalls: cc, versus: vs })
       })
       .catch(() => undefined)
     return () => { alive = false }
@@ -144,60 +140,6 @@ export function StatsPage() {
                 </Link>
               </li>
             ))}
-          </ul>
-        )}
-      </section>
-
-      <section className="card">
-        <h3>設定中の目標</h3>
-        {targets === null ? (
-          <p className="muted">読み込み中…</p>
-        ) : targets.length === 0 ? (
-          <p className="muted">設定中の目標はありません。譜面ページから目標を設定できます。</p>
-        ) : (
-          <ul className="update-list cap-list">
-            {targets.map((tg) => {
-              const scoreOk = tg.target_score != null && tg.best_score != null && tg.best_score >= tg.target_score
-              const lampOk =
-                tg.target_lamp != null &&
-                tg.best_lamp != null &&
-                (LAMP_ORDER[tg.best_lamp] ?? -1) >= (LAMP_ORDER[tg.target_lamp] ?? 99)
-              return (
-                <li key={tg.chart_id}>
-                  <Link to={`/charts/${encodeURIComponent(tg.chart_id)}`}>
-                    <span className="update-title">{tg.song_title || '(曲名不明)'}</span>
-                    <DiffBadge style={tg.play_style} difficulty={tg.difficulty} level={tg.level} />
-                    <span className="update-score">
-                      {tg.target_score != null && (
-                        <span>
-                          {tg.target_score.toLocaleString()}：
-                          {tg.best_score == null ? (
-                            <span className="muted">未プレイ</span>
-                          ) : scoreOk ? (
-                            <span className="diff up">達成</span>
-                          ) : (
-                            <span>あと{(tg.target_score - tg.best_score).toLocaleString()}点</span>
-                          )}
-                        </span>
-                      )}
-                      {tg.target_score != null && tg.target_lamp != null && ' / '}
-                      {tg.target_lamp != null && (
-                        <span>
-                          {tg.target_lamp}：
-                          {tg.best_lamp == null ? (
-                            <span className="muted">未プレイ</span>
-                          ) : lampOk ? (
-                            <span className="diff up">達成</span>
-                          ) : (
-                            <span>あと{(LAMP_ORDER[tg.target_lamp] ?? 0) - (LAMP_ORDER[tg.best_lamp] ?? 0)}段階</span>
-                          )}
-                        </span>
-                      )}
-                    </span>
-                  </Link>
-                </li>
-              )
-            })}
           </ul>
         )}
       </section>

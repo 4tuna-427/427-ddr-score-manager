@@ -81,20 +81,6 @@ test("PATCH /api/scores/:id returns 400 on invalid fields", async () => {
   assert.equal(resBadDiff.status, 400);
 });
 
-test("POST /api/targets returns 400 when both target_score and target_lamp are omitted", async () => {
-  const env = createEnv();
-  const res = await app.request(
-    "/api/targets",
-    {
-      method: "POST",
-      headers: { "X-API-Token": "test-token", "Content-Type": "application/json" },
-      body: JSON.stringify({ chart_id: "song1|SP|EXPERT" }),
-    },
-    env,
-  );
-  assert.equal(res.status, 400);
-});
-
 test("GET /api/songs/by-phash returns 400 on invalid phash", async () => {
   const env = createEnv();
   const res = await app.request(

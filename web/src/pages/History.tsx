@@ -25,7 +25,7 @@ function toJstParts(ms: number): { dateKey: string; dateLabel: string; timeLabel
   const hh = String(jst.getUTCHours()).padStart(2, '0')
   const mm = String(jst.getUTCMinutes()).padStart(2, '0')
   const dateKey = `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`
-  const dateLabel = `${y}/${m}/${d}`
+  const dateLabel = `${y}/${String(m).padStart(2, '0')}/${String(d).padStart(2, '0')}`
   return { dateKey, dateLabel, timeLabel: `${hh}:${mm}` }
 }
 

@@ -1,69 +1,44 @@
 import { useEffect, useState } from 'react'
 import { useParams } from 'react-router-dom'
 import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
-import { deleteTarget, getChartHistory, getTarget, saveTarget, type ChartHistory, type Target } from '../lib/api'
+import { getChartHistory, type ChartHistory } from '../lib/api'
 import { getDataVersion, getPageCache, setPageCache, useScrollRestore } from '../lib/dataCache'
 import { useIsDark } from '../lib/theme'
-import { FLARE_ORDER, LAMP_ORDER } from '../lib/stats'
+import { exRatePercent, FLARE_ORDER, LAMP_ORDER } from '../lib/stats'
+import { fcLabel, flareBadgeClass, highlightFlareRank } from '../lib/badges'
 import { fmtDate } from '../components/ScoreList'
 import { ScoreRowLink } from '../components/ScoreRow'
 import { DiffBadge } from '../components/DiffBadge'
 import JacketThumb from '../components/JacketThumb'
-
-const TARGET_LAMPS = ['', 'CLEAR', 'LIFE4', 'FC', 'GFC', 'PFC', 'MFC']
-
-interface ChartCache {
-  data: ChartHistory
-  target: Target | null
-}
 
 export function ChartPage() {
   const dark = useIsDark()
   const { chartId } = useParams<{ chartId: string }>()
   const decodedId = chartId ? decodeURIComponent(chartId) : ''
   const cacheKey = decodedId ? `chart:${decodedId}` : ''
-  const [initialCache] = useState(() => (cacheKey ? getPageCache<ChartCache>(cacheKey) : undefined))
-  const [data, setData] = useState<ChartHistory | null>(() => initialCache?.data.data ?? null)
+  const [initialCache] = useState(() => (cacheKey ? getPageCache<ChartHistory>(cacheKey) : undefined))
+  const [data, setData] = useState<ChartHistory | null>(() => initialCache?.data ?? null)
   const [error, setError] = useState('')
-  const [target, setTarget] = useState<Target | null>(() => initialCache?.data.target ?? null)
-  const [targetScore, setTargetScore] = useState(() =>
-    initialCache?.data.target?.target_score != null ? String(initialCache.data.target.target_score) : '',
-  )
-  const [targetLamp, setTargetLamp] = useState(() => initialCache?.data.target?.target_lamp ?? '')
-  const [targetMsg, setTargetMsg] = useState('')
+  const [bestOnly, setBestOnly] = useState(true)
 
   useScrollRestore(cacheKey || 'chart', data != null)
 
   useEffect(() => {
     if (!decodedId) return
-    const c = getPageCache<ChartCache>(cacheKey)
-    if (c) {
-      setData(c.data.data)
-      setTarget(c.data.target)
-      setTargetScore(c.data.target?.target_score != null ? String(c.data.target.target_score) : '')
-      setTargetLamp(c.data.target?.target_lamp ?? '')
-    }
+    const c = getPageCache<ChartHistory>(cacheKey)
+    if (c) setData(c.data)
     if (c && c.version === getDataVersion()) return
     let alive = true
-    const histP = getChartHistory(decodedId).then((h) => { if (alive) setData(h); return h })
-    const targetP = getTarget(decodedId)
-      .then((r) => {
+    getChartHistory(decodedId)
+      .then((h) => {
         if (alive) {
-          setTarget(r.target)
-          setTargetScore(r.target?.target_score != null ? String(r.target.target_score) : '')
-          setTargetLamp(r.target?.target_lamp ?? '')
+          setData(h)
+          setPageCache<ChartHistory>(cacheKey, h)
         }
-        return r.target
       })
-      .catch(() => (c?.data.target ?? null))
-    histP.catch((e) => {
-      if (alive && !c) setError(e.message)
-    })
-    Promise.all([histP, targetP])
-      .then(([h, t]) => {
-        if (alive) setPageCache<ChartCache>(cacheKey, { data: h, target: t })
+      .catch((e) => {
+        if (alive && !c) setError(e.message)
       })
-      .catch(() => undefined)
     return () => { alive = false }
   }, [decodedId, cacheKey])
 
@@ -79,8 +54,31 @@ export function ChartPage() {
     score: s.score,
     ex: s.ex_score,
   }))
+  const chartPoints = bestOnly
+    ? points.filter((() => {
+        let maxSoFar = -1
+        return (p: (typeof points)[number]) => {
+          if (p.score > maxSoFar) {
+            maxSoFar = p.score
+            return true
+          }
+          return false
+        }
+      })())
+    : points
 
-  const bestScore = items.length > 0 ? Math.max(...items.map((s) => s.score)) : null
+  const bestScoreItem = items.reduce<(typeof items)[number] | null>(
+    (best, s) => (best == null || s.score > best.score ? s : best),
+    null,
+  )
+  const bestScore = bestScoreItem?.score ?? null
+  const bestRank = bestScoreItem?.rank ?? null
+  const bestExScore = items.reduce<number | null>(
+    (best, s) => (s.ex_score != null && (best == null || s.ex_score > best) ? s.ex_score : best),
+    null,
+  )
+  const bestExRate =
+    bestExScore != null ? exRatePercent({ ex_score: bestExScore, chart_max_ex: chart.max_ex ?? null }) : null
   const bestLamp = items.reduce<string | null>((best, s) => {
     if (!s.clear_lamp) return best
     if (best == null || (LAMP_ORDER[s.clear_lamp] ?? -1) > (LAMP_ORDER[best] ?? -1)) return s.clear_lamp
@@ -92,116 +90,79 @@ export function ChartPage() {
     if (best == null || (FLARE_ORDER[s.flare_rank] ?? -1) > (FLARE_ORDER[best] ?? -1)) return s.flare_rank
     return best
   }, null)
-
-  const doSaveTarget = async () => {
-    if (!chartId) return
-    const score = targetScore.trim() === '' ? null : parseInt(targetScore, 10)
-    if (score !== null && (Number.isNaN(score) || score < 0 || score > 1000000)) {
-      setTargetMsg('目標スコアは 0〜1,000,000 の整数で入力してください')
-      return
-    }
-    try {
-      const r = await saveTarget(decodedId, score, targetLamp === '' ? null : targetLamp)
-      setTarget(r.target)
-      setPageCache<ChartCache>(cacheKey, { data, target: r.target })
-      setTargetMsg('目標を保存しました')
-    } catch (e) {
-      setTargetMsg(`保存に失敗しました: ${e instanceof Error ? e.message : String(e)}`)
-    }
-  }
-
-  const doDeleteTarget = async () => {
-    if (!chartId) return
-    try {
-      await deleteTarget(decodedId)
-      setTarget(null)
-      setTargetScore('')
-      setTargetLamp('')
-      setPageCache<ChartCache>(cacheKey, { data, target: null })
-      setTargetMsg('目標を削除しました')
-    } catch (e) {
-      setTargetMsg(`削除に失敗しました: ${e instanceof Error ? e.message : String(e)}`)
-    }
-  }
+  const fc = fcLabel(bestLamp)
+  const flare = highlightFlareRank(bestFlare, null)
+  const lastPlayed = items.length > 0 ? items[items.length - 1].played_at : null
+  const hasMeta = chart.notes != null || Boolean(chart.bpm) || Boolean(chart.version) || (items.length > 0 && lastPlayed != null)
 
   return (
     <div>
       <div className="chart-head">
-        <JacketThumb songId={chart.song_id} hasJacket={chart.has_jacket} size={44} />
-        <div>
-          <h1>{title}</h1>
-          <p className="muted">
-            {chart.category && <span className={`badge cat-${chart.category.toLowerCase()}`}>{chart.category}</span>}{' '}
-            {chart.artist || ''} / <DiffBadge style={chart.play_style} difficulty={chart.difficulty} level={chart.level} />{chart.version ? ` ・ ${chart.version}` : ''}
-            {bestFlare && <> ・ 最高フレア {bestFlare}クリア</>}
-          </p>
+        <JacketThumb songId={chart.song_id} hasJacket={chart.has_jacket} size={52} placeholder />
+        <div className="browse-card-body">
+          <div className="browse-card-head">
+            <h1 className="browse-card-title" title={title}>{title}</h1>
+            <span className="browse-card-score-group">
+              {bestScore != null ? (
+                <>
+                  {bestRank && <span className="browse-card-rank">{bestRank}</span>}
+                  <span className="browse-card-score">{bestScore.toLocaleString()}</span>
+                  {bestExRate != null && <span className="browse-card-ex muted">{bestExRate}%</span>}
+                </>
+              ) : (
+                <span className="browse-unplayed">未プレイ</span>
+              )}
+            </span>
+          </div>
+          <div className="browse-card-badges">
+            <DiffBadge style={chart.play_style} difficulty={chart.difficulty} level={chart.level} />
+            {chart.category && <span className={`badge cat-${chart.category.toLowerCase()}`}>{chart.category}</span>}
+            {(fc || flare) && (
+              <span className="browse-card-status">
+                {fc && <span className={`badge fc-badge fc-${fc.toLowerCase()}`}>{fc}</span>}
+                {flare && <span className={`badge flare-badge ${flareBadgeClass(flare)}`}>{flare}</span>}
+              </span>
+            )}
+          </div>
+          {hasMeta && (
+            <div className="browse-card-meta muted">
+              {chart.notes != null && <span>{chart.notes.toLocaleString()}ノーツ</span>}
+              {chart.bpm && <span>BPM {chart.bpm}</span>}
+              {chart.version && <span>{chart.version}</span>}
+              {items.length > 0 && lastPlayed != null && (
+                <span>{items.length}プレイ ・ 最終 {fmtDate(lastPlayed)}</span>
+              )}
+            </div>
+          )}
         </div>
       </div>
       <div className="card">
-        <h2>目標</h2>
-        {target && (
-          <div>
-            {target.target_score != null && (
-              <p>
-                目標スコア {target.target_score.toLocaleString()}：
-                {bestScore == null ? (
-                  <span className="muted"> まだプレイ記録がありません</span>
-                ) : bestScore >= target.target_score ? (
-                  <span className="diff up"> 達成済み（ベスト {bestScore.toLocaleString()}）</span>
-                ) : (
-                  <span> あと {(target.target_score - bestScore).toLocaleString()}点（ベスト {bestScore.toLocaleString()}）</span>
-                )}
-              </p>
-            )}
-            {target.target_lamp && (
-              <p>
-                目標ランプ {target.target_lamp}：
-                {bestLamp == null ? (
-                  <span className="muted"> まだプレイ記録がありません</span>
-                ) : (LAMP_ORDER[bestLamp] ?? -1) >= (LAMP_ORDER[target.target_lamp] ?? 99) ? (
-                  <span className="diff up"> 達成済み（ベスト {bestLamp}）</span>
-                ) : (
-                  <span> あと {(LAMP_ORDER[target.target_lamp] ?? 0) - (LAMP_ORDER[bestLamp] ?? 0)}段階（ベスト {bestLamp}）</span>
-                )}
-              </p>
-            )}
+        <div className="chart-trend-head">
+          <h2>スコア遷移</h2>
+          <div className="segmented" role="group" aria-label="表示対象">
+            <button
+              type="button"
+              className={bestOnly ? 'active' : ''}
+              aria-pressed={bestOnly}
+              onClick={() => setBestOnly(true)}
+            >
+              自己ベストのみ
+            </button>
+            <button
+              type="button"
+              className={!bestOnly ? 'active' : ''}
+              aria-pressed={!bestOnly}
+              onClick={() => setBestOnly(false)}
+            >
+              全プレイ
+            </button>
           </div>
-        )}
-        <div className="form">
-          <label>
-            目標スコア
-            <input
-              type="number"
-              min={0}
-              max={1000000}
-              inputMode="numeric"
-              value={targetScore}
-              onChange={(e) => setTargetScore(e.target.value)}
-              placeholder="例：990000"
-            />
-          </label>
-          <label>
-            目標ランプ
-            <select value={targetLamp} onChange={(e) => setTargetLamp(e.target.value)}>
-              {TARGET_LAMPS.map((l) => (
-                <option key={l} value={l}>{l === '' ? '（指定なし）' : l}</option>
-              ))}
-            </select>
-          </label>
-          <div className="row wrap">
-            <button type="button" className="primary" onClick={doSaveTarget}>目標を保存</button>
-            {target && <button type="button" onClick={doDeleteTarget}>目標を削除</button>}
-          </div>
-          {targetMsg && <p className="muted">{targetMsg}</p>}
         </div>
-      </div>
-      <div className="card">
-        <h2>スコア遷移</h2>
-        {points.length === 0 ? (
+        {chartPoints.length === 0 ? (
           <p className="muted">記録がありません。</p>
         ) : (
           <ResponsiveContainer width="100%" height={260}>
-            <LineChart data={points} margin={{ top: 8, right: 12, left: 0, bottom: 8 }}>
+            <LineChart data={chartPoints} margin={{ top: 8, right: 12, left: 0, bottom: 8 }}>
               <CartesianGrid strokeDasharray="3 3" stroke={dark ? '#2b3a30' : '#d7e2da'} />
               <XAxis dataKey="date" tick={{ fontSize: 10 }} interval="preserveStartEnd" />
               <YAxis

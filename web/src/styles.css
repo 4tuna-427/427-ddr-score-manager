@@ -116,16 +116,31 @@ input[type="file"] { padding: 8px; width: 100%; }
 /* Chart page header: a compact sticky bar under the app header, so
    the song/chart context stays visible while scrolling the history. */
 .chart-head {
-  display: flex; gap: 10px; align-items: center;
+  display: grid;
+  grid-template-columns: 52px minmax(0, 1fr);
+  gap: 12px;
+  align-items: center;
   position: sticky; top: var(--app-header-h); z-index: 15;
   background: var(--surface);
-  margin: 0 -12px; padding: 8px 12px;
+  margin: 0 -12px 12px; padding: 10px 12px;
   border-bottom: 1px solid var(--line);
   box-shadow: 0 1px 3px rgba(16, 22, 19, 0.06);
 }
-.chart-head > div { flex: 1; min-width: 0; }
-.chart-head h1 { margin: 0; font-size: 17px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.chart-head p { margin: 2px 0 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.chart-head h1 { margin: 0; font-size: 15px; line-height: 1.3; }
+@media (max-width: 420px) {
+  .chart-head {
+    grid-template-columns: 48px minmax(0, 1fr);
+    gap: 10px; padding: 10px 12px;
+  }
+  .chart-head .jacket-thumb { width: 48px !important; height: 48px !important; }
+}
+.chart-trend-head {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  flex-wrap: wrap; margin-bottom: 8px;
+}
+.chart-trend-head h2 { margin: 0; }
+.chart-trend-head .segmented { margin-bottom: 0; }
+.chart-trend-head .segmented button { padding: 6px 12px; font-size: 12.5px; min-height: 32px; }
 .score-row-title { font-weight: 700; font-size: 16px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .score-row-right { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; }
 .score-row-score { font-weight: 800; font-size: 17px; font-variant-numeric: tabular-nums; }
@@ -211,7 +226,7 @@ input[type="file"] { padding: 8px; width: 100%; }
 .badge.fc-pfc { background: #fde047; color: #422006; border: 1px solid #eab308; }
 .badge.fc-gfc { background: #22c55e; color: #fff; }
 .badge.fc-fc { background: #14b8a6; color: #fff; }
-.update-title { font-weight: 700; min-width: 0; }
+.update-title { font-weight: 700; min-width: 0; font-variant-numeric: tabular-nums; }
 .update-score { flex: none; margin-left: auto; white-space: nowrap; font-variant-numeric: tabular-nums; display: inline-flex; gap: 5px; align-items: baseline; }
 .update-score-val { min-width: 66px; text-align: right; font-weight: 700; }
 .update-score-ex { font-size: 12px; min-width: 40px; text-align: right; }

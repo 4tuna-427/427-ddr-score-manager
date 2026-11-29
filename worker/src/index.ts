@@ -11,7 +11,6 @@ import {
 import { scoresRoutes } from "./routes/scores";
 import { browseRoutes } from "./routes/browse";
 import { statsRoutes } from "./routes/stats";
-import { targetsRoutes } from "./routes/targets";
 import { adminRoutes } from "./routes/admin";
 
 export type { Env };
@@ -55,7 +54,6 @@ app.get("/api/health", (c) => c.json({ ok: true }));
 app.route("/", scoresRoutes);
 app.route("/", browseRoutes);
 app.route("/", statsRoutes);
-app.route("/", targetsRoutes);
 app.route("/", adminRoutes);
 
 const handler: ExportedHandler<Env> = {
