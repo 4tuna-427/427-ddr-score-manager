@@ -14,6 +14,18 @@ export function exRatePercent(s: Pick<Score, 'ex_score' | 'chart_max_ex'>): numb
   return Math.round((s.ex_score / s.chart_max_ex) * 1000) / 10
 }
 
+/**
+ * Judge total (MARVELOUS+PERFECT+GREAT+GOOD+MISS). For plays of the
+ * same chart this is nearly constant (notes + freeze + shock − OK),
+ * so a play linked from another difficulty stands out immediately.
+ * Null when any judgment is missing.
+ */
+export function judgeSum(s: Pick<Score, 'marvelous' | 'perfect' | 'great' | 'good' | 'miss'>): number | null {
+  const parts = [s.marvelous, s.perfect, s.great, s.good, s.miss]
+  if (parts.some((v) => v == null)) return null
+  return parts.reduce<number>((acc, v) => acc + (v as number), 0)
+}
+
 export interface JudgeSlice {
   key: 'marvelous' | 'perfect' | 'great' | 'good' | 'miss'
   label: string

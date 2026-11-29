@@ -2,10 +2,11 @@ import { useEffect, useState } from 'react'
 import { useParams } from 'react-router-dom'
 import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { deleteTarget, getChartHistory, getTarget, saveTarget, type ChartHistory, type Target } from '../lib/api'
-import { getDataVersion, getPageCache, setPageCache } from '../lib/dataCache'
+import { getDataVersion, getPageCache, setPageCache, useScrollRestore } from '../lib/dataCache'
 import { useIsDark } from '../lib/theme'
 import { FLARE_ORDER, LAMP_ORDER } from '../lib/stats'
-import { ScoreList, fmtDate } from '../components/ScoreList'
+import { fmtDate } from '../components/ScoreList'
+import { ScoreRowLink } from '../components/ScoreRow'
 import { DiffBadge } from '../components/DiffBadge'
 import JacketThumb from '../components/JacketThumb'
 
@@ -30,6 +31,8 @@ export function ChartPage() {
   )
   const [targetLamp, setTargetLamp] = useState(() => initialCache?.data.target?.target_lamp ?? '')
   const [targetMsg, setTargetMsg] = useState('')
+
+  useScrollRestore(cacheKey || 'chart', data != null)
 
   useEffect(() => {
     if (!decodedId) return
@@ -124,7 +127,7 @@ export function ChartPage() {
   return (
     <div>
       <div className="chart-head">
-        <JacketThumb songId={chart.song_id} hasJacket={chart.has_jacket} size={64} />
+        <JacketThumb songId={chart.song_id} hasJacket={chart.has_jacket} size={44} />
         <div>
           <h1>{title}</h1>
           <p className="muted">
@@ -214,9 +217,19 @@ export function ChartPage() {
         )}
       </div>
       <h2>履歴</h2>
-      <div className="cap-list-lg">
-        <ScoreList items={[...items].reverse()} />
-      </div>
+      {items.length === 0 ? (
+        <p className="muted">記録がありません。</p>
+      ) : (
+        <div className="card">
+          <ul className="update-list">
+            {[...items].reverse().map((s) => (
+              <li key={s.id}>
+                <ScoreRowLink score={s} timeLabel={fmtDate(s.played_at)} variant="chart" />
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
     </div>
   )
 }

@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useState } from 'react'
-import { BrowserRouter, NavLink, Route, Routes } from 'react-router-dom'
+import { BrowserRouter, NavLink, Route, Routes, useLocation } from 'react-router-dom'
 import { QueueProvider } from './lib/queue'
 import { getApiToken, listScores } from './lib/api'
 import { useDataVersion } from './lib/dataCache'
@@ -16,6 +16,7 @@ const StatsPage = lazy(() => import('./pages/Stats').then((m) => ({ default: m.S
 
 function BottomNav() {
   const dataVersion = useDataVersion()
+  const { pathname } = useLocation()
   const [reviewCount, setReviewCount] = useState(0)
 
   useEffect(() => {
@@ -39,11 +40,16 @@ function BottomNav() {
     return () => window.removeEventListener('ddr:review-changed', onChanged)
   }, [])
 
+  // Detail pages keep their parent tab highlighted: a chart page
+  // belongs to 楽曲, a score page to 履歴 (and /upload is the home
+  // page under another path).
+  const tabClass = (own: boolean, extra: boolean) => () =>
+    own || extra ? 'active' : undefined
   return (
     <nav className="bottom-nav">
-      <NavLink to="/" end>ホーム</NavLink>
-      <NavLink to="/history">履歴</NavLink>
-      <NavLink to="/browse">楽曲</NavLink>
+      <NavLink to="/" end className={tabClass(pathname === '/', pathname === '/upload')}>ホーム</NavLink>
+      <NavLink to="/history" className={tabClass(pathname === '/history', pathname.startsWith('/scores/'))}>履歴</NavLink>
+      <NavLink to="/browse" className={tabClass(pathname === '/browse', pathname.startsWith('/charts/'))}>楽曲</NavLink>
       <NavLink to="/stats">統計</NavLink>
       <NavLink to="/review">
         要確認{reviewCount > 0 && <span className="nav-badge">{reviewCount > 99 ? '99+' : reviewCount}</span>}

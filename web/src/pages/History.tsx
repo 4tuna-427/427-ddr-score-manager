@@ -1,10 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Link } from 'react-router-dom'
 import { listScores, type Score } from '../lib/api'
-import { fcLabel, flareBadgeClass, highlightFlareRank } from '../lib/badges'
 import { fetchUpToCount, getDataVersion, getPageCache, setPageCache, useScrollRestore } from '../lib/dataCache'
-import { exRatePercent } from '../lib/stats'
-import { DiffBadge } from '../components/DiffBadge'
+import { ScoreRowLink } from '../components/ScoreRow'
 
 const PAGE = 50
 
@@ -142,28 +139,11 @@ export function HistoryPage() {
             <span className="muted history-day-count">{group.items.length}プレイ</span>
           </div>
           <ul className="update-list">
-            {group.items.map((s) => {
-              const fc = fcLabel(s.clear_lamp)
-              const flare = highlightFlareRank(s.flare_rank, s.clear_lamp)
-              const ex = exRatePercent(s)
-              const { timeLabel } = toJstParts(s.played_at)
-              return (
-                <li key={s.id}>
-                  <Link to={`/scores/${s.id}`} className="update-row">
-                    <DiffBadge style={s.play_style} difficulty={s.difficulty} level={s.level} />
-                    <span className="update-title">{s.song_title || s.raw_title || '(曲名不明)'}</span>
-                    {fc && <span className={`badge fc-badge fc-${fc.toLowerCase()}`}>{fc}</span>}
-                    {flare && <span className={`badge flare-badge ${flareBadgeClass(flare)}`}>{flare}</span>}
-                    {s.needs_review === 1 && <span className="badge">要確認</span>}
-                    <span className="history-row-right">
-                      <span className="update-score-val">{s.score.toLocaleString()}</span>
-                      {ex != null && <span className="muted update-score-ex">{ex}%</span>}
-                      <span className="muted history-row-time">{timeLabel}</span>
-                    </span>
-                  </Link>
-                </li>
-              )
-            })}
+            {group.items.map((s) => (
+              <li key={s.id}>
+                <ScoreRowLink score={s} timeLabel={toJstParts(s.played_at).timeLabel} />
+              </li>
+            ))}
           </ul>
         </div>
       ))}
