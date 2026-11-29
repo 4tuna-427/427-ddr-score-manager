@@ -36,6 +36,17 @@ export interface ReviewReason {
   detail?: Record<string, number | string | null>
 }
 
+export interface ScorePbInfo {
+  current_pb: number
+  current_pb_ex: number | null
+  prev_pb: number | null
+  play_count: number
+  is_current_pb: boolean
+  is_pb_update: boolean
+  pb_diff: number
+  prev_pb_diff: number | null
+}
+
 export interface Score {
   id: string
   chart_id: string | null
@@ -70,11 +81,15 @@ export interface Score {
   created_at: number
   song_title?: string | null
   artist?: string | null
+  has_jacket?: number | null
+  bpm?: string | null
+  category?: string | null
   chart_level?: number | null
   chart_notes?: number | null
   chart_freeze?: number | null
   chart_shock?: number | null
   chart_max_ex?: number | null
+  pb?: ScorePbInfo | null
   /** Ranked link candidates for unlinked records (attached by the API). */
   candidates?: LinkCandidate[]
   /** Charts belonging to the matched song (when song_id matched but chart_id did not). */

@@ -769,3 +769,297 @@ button.danger { color: var(--danger); border-color: var(--danger); }
 .reco-sub { font-size: 14px; margin: 12px 0 4px; }
 .reco-sub:first-of-type { margin-top: 4px; }
 .reco-reason { font-size: 12.5px; white-space: nowrap; flex: none; }
+
+/* ---- Score Detail Page ---- */
+.sd-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: -2px 0 12px;
+}
+.sd-chart-link {
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--accent-text);
+  text-decoration: none;
+}
+.sd-chart-link:hover { text-decoration: underline; }
+.sd-action-btns {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+}
+.sd-action-btns button {
+  min-height: 36px;
+  padding: 6px 12px;
+  font-size: 13.5px;
+}
+.badge.sd-failed-badge {
+  background: var(--down);
+  color: #fff;
+  font-weight: 800;
+}
+
+.sd-kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin-bottom: 12px;
+}
+.sd-kpi {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 10px 12px;
+  min-width: 0;
+}
+.sd-kpi-label {
+  font-size: 12px;
+  color: var(--muted);
+  margin-bottom: 4px;
+}
+.sd-kpi-value-row {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 6px;
+  font-variant-numeric: tabular-nums;
+}
+.sd-kpi-num {
+  font-size: 18px;
+  font-weight: 800;
+  line-height: 1.2;
+}
+.sd-kpi-accent {
+  font-size: 14px;
+  font-weight: 800;
+  color: var(--accent-text);
+}
+.sd-kpi-rank {
+  font-size: 14px;
+  font-weight: 800;
+  color: var(--accent-text);
+}
+.sd-kpi-sub-strong {
+  font-size: 13.5px;
+  font-weight: 700;
+  color: var(--muted);
+}
+.sd-kpi-sub {
+  font-size: 12px;
+  margin-top: 3px;
+  font-variant-numeric: tabular-nums;
+}
+.sd-down { color: var(--down); }
+
+.sd-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 800;
+  line-height: 1.4;
+}
+.sd-pill-best {
+  background: #fde047;
+  color: #422006;
+  border: 1px solid #eab308;
+}
+.sd-pill-up {
+  background: var(--notice-bg);
+  color: var(--notice-ink);
+}
+.sd-pill-new {
+  background: var(--warn-bg);
+  color: var(--warn-ink);
+}
+
+/* Judgment breakdown horizontal bar list */
+.sd-judge-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 14px;
+}
+.sd-judge-row {
+  display: grid;
+  grid-template-columns: 92px minmax(0, 1fr) 58px 46px 42px;
+  align-items: center;
+  gap: 8px;
+  font-size: 13.5px;
+  font-variant-numeric: tabular-nums;
+}
+.sd-judge-row-ok {
+  padding-top: 6px;
+  border-top: 1px dashed var(--line);
+}
+.sd-judge-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.sd-judge-dot {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+  flex: none;
+}
+.sd-ok-dot, .sd-ok-fill {
+  background: #14b8a6;
+}
+.sd-judge-track {
+  height: 10px;
+  border-radius: 5px;
+  background: var(--track);
+  overflow: hidden;
+}
+.sd-judge-fill {
+  height: 100%;
+  border-radius: 5px;
+  min-width: 2px;
+}
+.sd-judge-count {
+  text-align: right;
+  font-weight: 800;
+}
+.sd-judge-pct {
+  text-align: right;
+  font-size: 12px;
+}
+.sd-judge-loss {
+  text-align: right;
+  font-size: 12px;
+  color: var(--down);
+}
+
+/* MAX COMBO & FAST/SLOW sections */
+.sd-metric-section {
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+.sd-metric-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 13.5px;
+  margin-bottom: 6px;
+  font-variant-numeric: tabular-nums;
+}
+.sd-metric-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 800;
+}
+.sd-metric-val {
+  white-space: nowrap;
+}
+.sd-combo-track {
+  height: 10px;
+  border-radius: 5px;
+  background: var(--track);
+  overflow: hidden;
+}
+.sd-combo-fill {
+  height: 100%;
+  border-radius: 5px;
+  background: var(--brand-dark);
+}
+[data-theme="dark"] .sd-combo-fill {
+  background: var(--brand);
+}
+.sd-combo-fill.is-fc {
+  background: linear-gradient(90deg, #2fbf71, #51dd95);
+}
+
+.sd-fs-label {
+  font-size: 13.5px;
+  font-variant-numeric: tabular-nums;
+}
+.sd-fast-text { color: #2563eb; }
+.sd-slow-text { color: #dc2626; }
+[data-theme="dark"] .sd-fast-text { color: #60a5fa; }
+[data-theme="dark"] .sd-slow-text { color: #f87171; }
+.sd-fs-track {
+  display: flex;
+  height: 10px;
+  border-radius: 5px;
+  overflow: hidden;
+  background: var(--track);
+}
+.sd-fs-fast { background: #3f8cff; height: 100%; }
+.sd-fs-slow { background: #e5484d; height: 100%; }
+.sd-fs-zero { width: 100%; background: var(--track); }
+
+/* Versus summary */
+.sd-vs-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+.sd-vs-win { background: var(--notice-bg); color: var(--notice-ink); }
+.sd-vs-lose { background: #fde8e8; color: #b91c1c; }
+[data-theme="dark"] .sd-vs-lose { background: #3f1818; color: #fca5a5; }
+.sd-vs-draw { background: var(--surface-muted); color: var(--muted); }
+.sd-vs-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+.sd-vs-side {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: var(--surface-muted);
+  font-size: 13px;
+}
+.sd-vs-score {
+  font-size: 17px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Batch edit form */
+.sd-edit-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px 10px;
+}
+.sd-edit-grid label {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.sd-edit-grid input {
+  width: 100%;
+  min-height: 36px;
+  padding: 6px 8px;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 480px) {
+  .sd-judge-row {
+    grid-template-columns: 82px minmax(0, 1fr) 50px 42px 36px;
+    gap: 5px;
+    font-size: 12.5px;
+  }
+  .sd-kpi-num { font-size: 16px; }
+}

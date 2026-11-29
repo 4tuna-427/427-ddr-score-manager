@@ -13,6 +13,7 @@ import {
 import { extractFromImage, GeminiQuotaExhaustedError } from "../gemini";
 import {
   applyChartLinkToScore,
+  attachPbInfo,
   attachReviewDetails,
   buildFields,
   dedupeAroundScore,
@@ -410,6 +411,7 @@ scoresRoutes.get("/api/scores/:id", async (c) => {
   const score = await getScore(c.env.DB, c.req.param("id"));
   if (!score) return c.json({ error: "not found" }, 404);
   await attachReviewDetails(c.env.DB, [score as Record<string, any>], c.env.MY_DANCER_NAME);
+  await attachPbInfo(c.env.DB, score);
   return c.json({ score });
 });
 
@@ -466,6 +468,7 @@ scoresRoutes.patch("/api/scores/:id", async (c) => {
   }
   if (sets.length === 0) {
     await attachReviewDetails(c.env.DB, [row as Record<string, any>], c.env.MY_DANCER_NAME);
+    await attachPbInfo(c.env.DB, row);
     return c.json({ score: row });
   }
   const chart = merged.chart_id ? await getChart(c.env.DB, String(merged.chart_id)) : null;
@@ -490,7 +493,10 @@ scoresRoutes.patch("/api/scores/:id", async (c) => {
     await deleteReviewImage(c.env, id);
   }
   const updated = await getScore(c.env.DB, id);
-  if (updated) await attachReviewDetails(c.env.DB, [updated as Record<string, any>], c.env.MY_DANCER_NAME);
+  if (updated) {
+    await attachReviewDetails(c.env.DB, [updated as Record<string, any>], c.env.MY_DANCER_NAME);
+    await attachPbInfo(c.env.DB, updated);
+  }
   return c.json({ score: updated });
 });
 
@@ -526,7 +532,10 @@ scoresRoutes.post("/api/scores/:id/select-player", async (c) => {
     await deleteReviewImage(c.env, id);
   }
   const updated = await getScore(c.env.DB, id);
-  if (updated) await attachReviewDetails(c.env.DB, [updated as Record<string, any>], c.env.MY_DANCER_NAME);
+  if (updated) {
+    await attachReviewDetails(c.env.DB, [updated as Record<string, any>], c.env.MY_DANCER_NAME);
+    await attachPbInfo(c.env.DB, updated);
+  }
   return c.json({ score: updated });
 });
 
@@ -542,7 +551,10 @@ scoresRoutes.post("/api/scores/:id/link", async (c) => {
 
   await applyChartLinkToScore(c.env, row, chart);
   const updated = await getScore(c.env.DB, id);
-  if (updated) await attachReviewDetails(c.env.DB, [updated as Record<string, any>], c.env.MY_DANCER_NAME);
+  if (updated) {
+    await attachReviewDetails(c.env.DB, [updated as Record<string, any>], c.env.MY_DANCER_NAME);
+    await attachPbInfo(c.env.DB, updated);
+  }
   return c.json({ score: updated });
 });
 
@@ -560,7 +572,10 @@ scoresRoutes.post("/api/scores/:id/resolve-review", async (c) => {
     .run();
   await deleteReviewImage(c.env, id);
   const updated = await getScore(c.env.DB, id);
-  if (updated) await attachReviewDetails(c.env.DB, [updated as Record<string, any>], c.env.MY_DANCER_NAME);
+  if (updated) {
+    await attachReviewDetails(c.env.DB, [updated as Record<string, any>], c.env.MY_DANCER_NAME);
+    await attachPbInfo(c.env.DB, updated);
+  }
   return c.json({ score: updated });
 });
 

@@ -1,6 +1,7 @@
 import { Fragment, useState } from 'react'
 import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import type { StatsResponse } from '../lib/api'
+import { getJudgePalette } from '../lib/stats'
 import { useIsDark } from '../lib/theme'
 
 type Graphs = StatsResponse['graphs']
@@ -54,19 +55,12 @@ export function LevelMonthlyChart({ monthly, rows }: { monthly: StatsResponse['m
 
 /* ---- Judgment composition per play day (100% stacked) ---- */
 
-const JUDGE_SERIES = [
-  { key: 'marvelous', label: 'Marvelous', color: '#f2b705' },
-  { key: 'perfect', label: 'Perfect', color: '#ff5d8f' },
-  { key: 'great', label: 'Great', color: '#2fbf71' },
-  { key: 'good', label: 'Good', color: '#3f8cff' },
-  { key: 'miss', label: 'Miss', color: '#b9c0c7' },
-] as const
-
 export function JudgeTrendChart({ days }: { days: Graphs['judge_daily'] }) {
   const dark = useIsDark()
+  const judgeSeries = getJudgePalette(dark)
   const usable = days
     .map((d) => {
-      const total = JUDGE_SERIES.reduce((a, j) => a + d[j.key], 0)
+      const total = judgeSeries.reduce((a, j) => a + d[j.key], 0)
       return { d, total }
     })
     .filter((x) => x.total > 0)
@@ -76,7 +70,7 @@ export function JudgeTrendChart({ days }: { days: Graphs['judge_daily'] }) {
     const rec: Record<string, number | string> = {
       label: `${Number(d.date.slice(5, 7))}/${Number(d.date.slice(8, 10))}`,
     }
-    for (const j of JUDGE_SERIES) rec[j.key] = Math.round((d[j.key] / total) * 1000) / 10
+    for (const j of judgeSeries) rec[j.key] = Math.round((d[j.key] / total) * 1000) / 10
     return rec
   })
   return (
@@ -90,8 +84,16 @@ export function JudgeTrendChart({ days }: { days: Graphs['judge_daily'] }) {
           formatter={(v) => (v == null ? '—' : `${v}%`)}
         />
         <Legend />
-        {JUDGE_SERIES.map((j) => (
-          <Bar key={j.key} dataKey={j.key} name={j.label} stackId="judge" fill={j.color} />
+        {judgeSeries.map((j) => (
+          <Bar
+            key={j.key}
+            dataKey={j.key}
+            name={j.label}
+            stackId="judge"
+            fill={j.color}
+            stroke={j.border}
+            strokeWidth={j.border ? 1 : 0}
+          />
         ))}
       </BarChart>
     </ResponsiveContainer>

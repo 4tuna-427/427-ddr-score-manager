@@ -6,6 +6,7 @@ import {
   correctOkValue,
   evaluateScore,
   expandMaster,
+  extractDdrBpm,
   findRedundantCorrections,
   DUPLICATE_WINDOW_MS,
   groupDuplicateClusters,
@@ -16,6 +17,7 @@ import {
   planSync,
   prepareTitleIndex,
   rankTitleCandidatesIndexed,
+  songCategory,
   computeReviewReasons,
   type ChartCorrection,
   type ChartRow,
@@ -314,6 +316,8 @@ export async function getScore(db: D1Database, id: string): Promise<Record<strin
   const row = await db
     .prepare(
       `SELECT s.*, songs.title AS song_title, songs.artist AS artist,
+              songs.version AS song_version, songs.bpm AS song_bpm,
+              songs.has_jacket AS has_jacket,
               charts.level AS chart_level, charts.notes AS chart_notes,
               charts.freeze AS chart_freeze, charts.shock AS chart_shock,
               charts.max_ex AS chart_max_ex,
@@ -325,7 +329,59 @@ export async function getScore(db: D1Database, id: string): Promise<Record<strin
     )
     .bind(id)
     .first<Record<string, unknown>>();
-  return row ?? null;
+  if (!row) return null;
+  row.category = songCategory(row.song_version as string | null | undefined);
+  row.bpm = extractDdrBpm(
+    row.song_bpm as string | null | undefined,
+    row.difficulty as string | null | undefined,
+    row.play_style as string | null | undefined,
+  );
+  return row;
+}
+
+export async function attachPbInfo(db: D1Database, score: Record<string, unknown>): Promise<void> {
+  const chartId = typeof score.chart_id === "string" ? score.chart_id : null;
+  if (!chartId) {
+    score.pb = null;
+    return;
+  }
+  const id = String(score.id);
+  const playedAt = Number(score.played_at ?? 0);
+  const createdAt = Number(score.created_at ?? 0);
+  const myScore = Number(score.score ?? 0);
+  const agg = await db
+    .prepare(
+      `SELECT
+         MAX(score) AS current_pb,
+         MAX(ex_score) AS current_pb_ex,
+         COUNT(*) AS play_count,
+         MAX(CASE WHEN id != ? AND (played_at < ? OR (played_at = ? AND created_at < ?)) THEN score END) AS prev_pb
+       FROM scores
+       WHERE chart_id = ?`,
+    )
+    .bind(id, playedAt, playedAt, createdAt, chartId)
+    .first<{
+      current_pb: number | null;
+      current_pb_ex: number | null;
+      play_count: number;
+      prev_pb: number | null;
+    }>();
+  if (!agg || agg.current_pb == null) {
+    score.pb = null;
+    return;
+  }
+  const currentPb = agg.current_pb;
+  const prevPb = agg.prev_pb;
+  score.pb = {
+    current_pb: currentPb,
+    current_pb_ex: agg.current_pb_ex,
+    prev_pb: prevPb,
+    play_count: agg.play_count,
+    is_current_pb: myScore >= currentPb,
+    is_pb_update: prevPb == null || myScore > prevPb,
+    pb_diff: myScore - currentPb,
+    prev_pb_diff: prevPb != null ? myScore - prevPb : null,
+  };
 }
 
 export async function getChart(db: D1Database, id: string): Promise<ChartDbRow | null> {
