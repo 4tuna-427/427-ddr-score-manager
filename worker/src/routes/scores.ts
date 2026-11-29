@@ -14,7 +14,7 @@ import {
   applyChartLinkToScore,
   attachReviewDetails,
   buildFields,
-  dedupeScoresAt,
+  dedupeAroundScore,
   deleteReviewImage,
   fieldsToValues,
   findChartByTitle,
@@ -122,9 +122,18 @@ scoresRoutes.post("/api/analyze", async (c) => {
 
   // Same play registered twice (re-photographed screen, a retry that
   // landed after the original succeeded, ...): the image_hash check
-  // above only catches identical bytes, so merge on (played_at,
-  // score) as well and answer with the surviving row.
-  const dedup = await dedupeScoresAt(c.env, playedAt, fields.score);
+  // above only catches identical bytes, so also merge the duplicate
+  // cluster around this row (same score + song, played_at within
+  // the window — the twin photo's EXIF time drifts by seconds) and
+  // answer with the surviving row.
+  const dedup = await dedupeAroundScore(c.env, {
+    id,
+    played_at: playedAt,
+    score: fields.score,
+    song_id: fields.song_id,
+    chart_id: fields.chart_id,
+    raw_title: fields.raw_title,
+  });
   const finalId = dedup.keptId ?? id;
   const score = await getScore(c.env.DB, finalId);
   if (score) await attachReviewDetails(c.env.DB, [score as Record<string, any>], c.env.MY_DANCER_NAME);
@@ -277,18 +286,29 @@ scoresRoutes.post("/api/import", async (c) => {
       }
     }
   }
-  // Merge duplicates the import may have created or met: rows that
-  // share (played_at, score) with an existing row under a different
-  // id/hash (e.g. an export from another install) are one play.
+  // Merge duplicates the import may have created or met: a row whose
+  // score + song match an existing row within the duplicate window
+  // (e.g. an export from another install, or the same play shot in
+  // two photos seconds apart) is the same play.
   let merged = 0;
   const paIdx = IMPORT_COLUMNS.indexOf("played_at");
   const scIdx = IMPORT_COLUMNS.indexOf("score");
+  const songIdx = IMPORT_COLUMNS.indexOf("song_id");
+  const chartIdx = IMPORT_COLUMNS.indexOf("chart_id");
+  const titleIdx = IMPORT_COLUMNS.indexOf("raw_title");
   const seenKeys = new Set<string>();
   for (const v of valid) {
-    const key = `${v.values[paIdx]}|${v.values[scIdx]}`;
+    const key = `${v.values[scIdx]}|${v.values[songIdx] ?? v.values[chartIdx] ?? v.values[titleIdx] ?? ""}`;
     if (seenKeys.has(key)) continue;
     seenKeys.add(key);
-    const res = await dedupeScoresAt(c.env, v.values[paIdx] as number, v.values[scIdx] as number);
+    const res = await dedupeAroundScore(c.env, {
+      id: v.id,
+      played_at: v.values[paIdx] as number,
+      score: v.values[scIdx] as number,
+      song_id: v.values[songIdx] as string | null,
+      chart_id: v.values[chartIdx] as string | null,
+      raw_title: v.values[titleIdx] as string | null,
+    });
     merged += res.removedIds.length;
   }
 

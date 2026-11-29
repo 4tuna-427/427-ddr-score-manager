@@ -7,6 +7,9 @@ import {
   evaluateScore,
   expandMaster,
   findRedundantCorrections,
+  DUPLICATE_WINDOW_MS,
+  groupDuplicateClusters,
+  type DuplicateKeyRow,
   judgeSumDeficitToLearn,
   mergeScoreRows,
   normalizeTitle,
@@ -793,21 +796,62 @@ export async function dedupeScoresAt(
   return { keptId: res?.keptId ?? String(rows[0].id), removedIds: res?.removedIds ?? [] };
 }
 
-/** Merge every duplicate (played_at, score) group in the database. */
+/**
+ * Merge the duplicate cluster containing one anchor row, if any:
+ * rows with the same score and song identity whose played_at falls
+ * within the duplicate window of the anchor's cluster. Used right
+ * after a registration (analyze / import), where the twin may have
+ * been photographed seconds earlier or later.
+ */
+export async function dedupeAroundScore(
+  env: Env,
+  anchor: {
+    id: string;
+    played_at: number;
+    score: number;
+    song_id?: string | null;
+    chart_id?: string | null;
+    raw_title?: string | null;
+  },
+): Promise<{ keptId: string | null; removedIds: string[] }> {
+  const { results: rows } = await env.DB
+    .prepare(
+      "SELECT * FROM scores WHERE score = ? AND played_at BETWEEN ? AND ? ORDER BY played_at ASC",
+    )
+    .bind(anchor.score, anchor.played_at - DUPLICATE_WINDOW_MS, anchor.played_at + DUPLICATE_WINDOW_MS)
+    .all<Record<string, any>>();
+  const cluster = groupDuplicateClusters(
+    rows as Array<DuplicateKeyRow & Record<string, any>>,
+  ).find((c) => c.some((r) => String(r.id) === anchor.id));
+  if (!cluster) {
+    const self = rows.find((r) => String(r.id) === anchor.id);
+    return { keptId: self ? anchor.id : null, removedIds: [] };
+  }
+  const res = await mergeScoreGroup(env, cluster);
+  return { keptId: res?.keptId ?? anchor.id, removedIds: res?.removedIds ?? [] };
+}
+
+/** Merge every duplicate cluster in the database. */
 export async function dedupeAllScores(
   env: Env,
 ): Promise<{ groups: number; removed: number; keptIds: string[] }> {
-  const { results: groups } = await env.DB
-    .prepare(
-      "SELECT played_at, score FROM scores GROUP BY played_at, score HAVING COUNT(*) > 1",
-    )
-    .all<{ played_at: number; score: number }>();
+  const { results: stubs } = await env.DB
+    .prepare("SELECT id, played_at, score, song_id, chart_id, raw_title FROM scores WHERE score IS NOT NULL")
+    .all<{ id: string; played_at: number; score: number; song_id: string | null; chart_id: string | null; raw_title: string | null }>();
+  const clusters = groupDuplicateClusters(stubs);
   let removed = 0;
   const keptIds: string[] = [];
-  for (const g of groups) {
-    const res = await dedupeScoresAt(env, g.played_at, g.score);
-    removed += res.removedIds.length;
-    if (res.keptId) keptIds.push(res.keptId);
+  for (const cluster of clusters) {
+    const placeholders = cluster.map(() => "?").join(", ");
+    const { results: rows } = await env.DB
+      .prepare(`SELECT * FROM scores WHERE id IN (${placeholders})`)
+      .bind(...cluster.map((r) => r.id))
+      .all<Record<string, any>>();
+    const res = await mergeScoreGroup(env, rows);
+    if (res) {
+      removed += res.removedIds.length;
+      keptIds.push(res.keptId);
+    }
   }
-  return { groups: groups.length, removed, keptIds };
+  return { groups: clusters.length, removed, keptIds };
 }

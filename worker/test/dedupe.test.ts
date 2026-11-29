@@ -1,6 +1,11 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mergeScoreRows, scoreCompleteness } from "../src/lib/dedupe";
+import {
+  DUPLICATE_WINDOW_MS,
+  groupDuplicateClusters,
+  mergeScoreRows,
+  scoreCompleteness,
+} from "../src/lib/dedupe";
 
 const base = {
   played_at: 1761292800000,
@@ -31,6 +36,89 @@ const base = {
   needs_review: 1,
   created_at: 1000,
 };
+
+const T0 = 1761292800000;
+function keyRow(id: string, over: Record<string, unknown> = {}) {
+  return {
+    id,
+    played_at: T0,
+    score: 923710,
+    song_id: "song1" as string | null,
+    chart_id: null as string | null,
+    raw_title: "Blew My Mind",
+    ...over,
+  };
+}
+
+test("groupDuplicateClusters: same score + song within the window cluster together", () => {
+  const clusters = groupDuplicateClusters([
+    keyRow("a"),
+    keyRow("b", { played_at: T0 + 40_000 }), // twin photo 40s later
+    keyRow("c", { played_at: T0 + DUPLICATE_WINDOW_MS }), // exactly at the edge: in
+  ]);
+  assert.equal(clusters.length, 1);
+  assert.deepEqual(clusters[0].map((r) => r.id), ["a", "b", "c"]);
+});
+
+test("groupDuplicateClusters: outside the window or different song/score stays separate", () => {
+  const clusters = groupDuplicateClusters([
+    keyRow("a"),
+    keyRow("b", { played_at: T0 + DUPLICATE_WINDOW_MS + 1 }), // past the window
+    keyRow("c", { played_at: T0 + 10_000, song_id: "song2" }), // different song
+    keyRow("d", { played_at: T0 + 10_000, score: 111111 }), // different score
+    keyRow("e", { played_at: T0 + 3 * 3600_000 }), // a later real play, same score+song
+  ]);
+  assert.equal(clusters.length, 0);
+});
+
+test("groupDuplicateClusters: the window is anchored at the cluster's earliest row", () => {
+  const clusters = groupDuplicateClusters([
+    keyRow("a"),
+    keyRow("b", { played_at: T0 + 170_000 }),
+    keyRow("c", { played_at: T0 + 190_000 }), // 20s after b but 190s after the anchor
+  ]);
+  assert.equal(clusters.length, 1);
+  assert.deepEqual(clusters[0].map((r) => r.id), ["a", "b"]);
+});
+
+test("groupDuplicateClusters: interleaved songs with the same score still cluster by song", () => {
+  const clusters = groupDuplicateClusters([
+    keyRow("a"),
+    keyRow("x", { song_id: "song2", played_at: T0 + 10_000 }),
+    keyRow("b", { played_at: T0 + 20_000 }),
+    keyRow("y", { song_id: "song2", played_at: T0 + 30_000 }),
+  ]);
+  assert.equal(clusters.length, 2);
+  assert.deepEqual(
+    clusters.map((c) => c.map((r) => r.id).join("")).sort(),
+    ["ab", "xy"],
+  );
+});
+
+test("groupDuplicateClusters: a linked row matches its unlinked twin by title", () => {
+  const clusters = groupDuplicateClusters([
+    keyRow("a"), // song_id song1
+    keyRow("b", { song_id: null, chart_id: null, played_at: T0 + 5_000 }), // title only
+    keyRow("c", { song_id: "song2", raw_title: "Another Song", played_at: T0 + 6_000 }),
+  ]);
+  assert.equal(clusters.length, 1);
+  assert.deepEqual(clusters[0].map((r) => r.id), ["a", "b"]);
+});
+
+test("groupDuplicateClusters: identity falls back to chart_id, then normalized title", () => {
+  const byChart = groupDuplicateClusters([
+    keyRow("a", { song_id: null, chart_id: "ch1" }),
+    keyRow("b", { song_id: null, chart_id: "ch1", played_at: T0 + 5_000 }),
+    keyRow("c", { song_id: null, chart_id: "ch2", played_at: T0 + 5_000 }),
+  ]);
+  assert.equal(byChart.length, 1);
+  assert.deepEqual(byChart[0].map((r) => r.id), ["a", "b"]);
+  const byTitle = groupDuplicateClusters([
+    keyRow("a", { song_id: null, chart_id: null, raw_title: "Blew My Mind" }),
+    keyRow("b", { song_id: null, chart_id: null, raw_title: "BlewMyMind", played_at: T0 + 5_000 }),
+  ]);
+  assert.equal(byTitle.length, 1);
+});
 
 test("mergeScoreRows: fewer than 2 rows returns null", () => {
   assert.equal(mergeScoreRows([]), null);
