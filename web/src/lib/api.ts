@@ -89,6 +89,7 @@ export interface Score {
   chart_freeze?: number | null
   chart_shock?: number | null
   chart_max_ex?: number | null
+  chart_judge_sum_deficit?: number | null
   pb?: ScorePbInfo | null
   /** Ranked link candidates for unlinked records (attached by the API). */
   candidates?: LinkCandidate[]

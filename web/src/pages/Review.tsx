@@ -32,6 +32,7 @@ function matchesTab(score: Score, tab: FilterTab): boolean {
       'judge_sum_mismatch',
       'ok_exceeds_max',
       'max_combo_exceeds_notes',
+      'lamp_mismatch',
       'player_unresolved',
     ])
   )
@@ -42,6 +43,7 @@ export function ReviewPage() {
   const [items, setItems] = useState<Score[]>(() => cached?.data.items ?? [])
   const [total, setTotal] = useState(() => cached?.data.total ?? 0)
   const [tab, setTab] = useState<FilterTab>(() => cached?.data.tab ?? 'all')
+  const [removingIds, setRemovingIds] = useState<Set<string>>(() => new Set())
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(!cached)
   const [relinkMsg, setRelinkMsg] = useState('')
@@ -95,6 +97,44 @@ export function ReviewPage() {
     if (c) setPageCache<ReviewCache>('review', { ...c.data, tab: nextTab }, c.version)
   }
 
+  const removeItemSmoothly = useCallback((scoreId: string) => {
+    setRemovingIds((prev) => {
+      const next = new Set(prev)
+      next.add(scoreId)
+      return next
+    })
+    window.setTimeout(() => {
+      setItems((prev) => {
+        const next = prev.filter((item) => item.id !== scoreId)
+        setTotal((prevTotal) => {
+          const nextTotal = Math.max(0, prevTotal - 1)
+          setPageCache<ReviewCache>('review', { items: next, total: nextTotal, tab })
+          window.dispatchEvent(new CustomEvent('ddr:review-changed', { detail: nextTotal }))
+          return nextTotal
+        })
+        return next
+      })
+      setRemovingIds((prev) => {
+        if (!prev.has(scoreId)) return prev
+        const next = new Set(prev)
+        next.delete(scoreId)
+        return next
+      })
+    }, 260)
+  }, [tab])
+
+  const handleCardUpdated = useCallback((updated: Score) => {
+    if (updated.needs_review === 0) {
+      removeItemSmoothly(updated.id)
+      return
+    }
+    setItems((prev) => {
+      const next = prev.map((item) => (item.id === updated.id ? updated : item))
+      setPageCache<ReviewCache>('review', { items: next, total, tab })
+      return next
+    })
+  }, [removeItemSmoothly, tab, total])
+
   const counts = useMemo(
     () => ({
       all: items.length,
@@ -132,7 +172,7 @@ export function ReviewPage() {
         </button>
       </div>
       <p className="muted">
-        読み取りエラーや検算不一致の記録です。原因を確認し、ワンタップ修正または手動修正してください。
+        読み取りエラーや検算不一致の記録です。おすすめ修正または手動修正で処理できます。
       </p>
       {relinkMsg && <p className="notice">{relinkMsg}</p>}
       {error && <p className="warn">{error}</p>}
@@ -141,7 +181,7 @@ export function ReviewPage() {
         {([
           ['all', 'すべて', counts.all],
           ['song', '曲・難易度', counts.song],
-          ['score', 'EX・判定', counts.score],
+          ['score', 'EX・判定・ランプ', counts.score],
           ['waiting', 'マスタ更新待ち', counts.waiting],
         ] as const).map(([key, label, count]) => (
           <button
@@ -169,7 +209,15 @@ export function ReviewPage() {
       )}
 
       {filtered.map((item) => (
-        <ReviewCard key={item.id} score={item} onReload={() => load(0, false)} onError={setError} />
+        <ReviewCard
+          key={item.id}
+          score={item}
+          removing={removingIds.has(item.id)}
+          onUpdated={handleCardUpdated}
+          onDeleted={removeItemSmoothly}
+          onReload={() => load(0, false)}
+          onError={setError}
+        />
       ))}
       {items.length < total && (
         <button type="button" onClick={() => load(items.length, true)} disabled={loading}>

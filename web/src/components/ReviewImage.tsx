@@ -5,13 +5,20 @@ interface ReviewImageProps {
   scoreId: string
   hasImage?: number
   label?: string
+  mode?: 'thumb' | 'inline'
 }
 
 /**
- * Displays a compact thumbnail of the uploaded result image (when stored in KV)
- * and opens a full-screen zoomable modal on click.
+ * Displays the uploaded result image (when stored in KV) either as a compact
+ * thumbnail button (`thumb`) or an inline preview (`inline`), and opens a
+ * full-screen zoomable modal on click.
  */
-export function ReviewImage({ scoreId, hasImage, label = '読み取り画像' }: ReviewImageProps) {
+export function ReviewImage({
+  scoreId,
+  hasImage,
+  label = '読み取り画像',
+  mode = 'thumb',
+}: ReviewImageProps) {
   const [url, setUrl] = useState<string | null>(null)
   const [open, setOpen] = useState(false)
 
@@ -49,15 +56,27 @@ export function ReviewImage({ scoreId, hasImage, label = '読み取り画像' }:
 
   return (
     <>
-      <button
-        type="button"
-        className="review-img-thumb-btn"
-        onClick={() => setOpen(true)}
-        title="リザルト画像を拡大表示"
-      >
-        <img src={url} alt={label} className="review-img-thumb" />
-        <span>画像を見る</span>
-      </button>
+      {mode === 'inline' ? (
+        <button
+          type="button"
+          className="review-img-inline-btn"
+          onClick={() => setOpen(true)}
+          title="リザルト画像を拡大表示"
+        >
+          <img src={url} alt={label} className="review-img-inline" />
+          <span className="review-img-inline-hint">タップで拡大</span>
+        </button>
+      ) : (
+        <button
+          type="button"
+          className="review-img-thumb-btn"
+          onClick={() => setOpen(true)}
+          title="リザルト画像を拡大表示"
+        >
+          <img src={url} alt={label} className="review-img-thumb" />
+          <span>画像を見る</span>
+        </button>
+      )}
       {open && (
         <div
           className="review-img-modal"

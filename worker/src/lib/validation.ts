@@ -383,6 +383,12 @@ export function validateScorePatch(body: Record<string, unknown>): string | null
       return `difficulty must be one of ${VALID_PATCH_DIFFS.join(", ")}`;
     }
   }
+  if ("played_at" in body) {
+    const v = body.played_at;
+    if (typeof v !== "number" || !Number.isInteger(v) || v <= 0) {
+      return "played_at must be a positive integer (epoch ms)";
+    }
+  }
   for (const k of OPT_STR_PATCH_FIELDS) {
     if (k in body && body[k] != null && typeof body[k] !== "string") {
       return `${k} must be a string or null`;

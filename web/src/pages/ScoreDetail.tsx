@@ -6,20 +6,13 @@ import {
 } from '../lib/api'
 import { getDataVersion, getPageCache, setPageCache } from '../lib/dataCache'
 import { fcLabel } from '../lib/badges'
-import {
-  CLEAR_LAMP_OPTIONS,
-  FLARE_RANK_OPTIONS,
-  LEVEL_OPTIONS,
-  RANK_OPTIONS,
-  difficultiesForStyle,
-  withCurrentOption,
-} from '../lib/ddrOptions'
 import { fmtDate } from '../components/ScoreList'
 import { ChartCard } from '../components/ChartCard'
 import { diffLabel } from '../components/DiffBadge'
 import { JudgeBar } from '../components/JudgeBar'
 import { ReviewImage } from '../components/ReviewImage'
 import { ReviewReasonBadges } from '../components/ReviewReasonBadges'
+import { ScoreEditForm } from '../components/ScoreEditForm'
 import { SongSearchPanel } from '../components/SongSearchPanel'
 import {
   exRatePercent,
@@ -45,59 +38,6 @@ interface RawExtraction {
   _selected_player?: 1 | 2
 }
 
-interface EditFormState {
-  score: string
-  ex_score: string
-  rank: string
-  clear_lamp: string
-  flare_rank: string
-  difficulty: string
-  level: string
-  marvelous: string
-  perfect: string
-  great: string
-  good: string
-  ok: string
-  miss: string
-  max_combo: string
-  fast_count: string
-  slow_count: string
-}
-
-function toEditForm(s: Score): EditFormState {
-  const str = (v: unknown) => (v == null ? '' : String(v))
-  return {
-    score: str(s.score),
-    ex_score: str(s.ex_score),
-    rank: str(s.rank),
-    clear_lamp: str(s.clear_lamp),
-    flare_rank: str(s.flare_rank),
-    difficulty: str(s.difficulty),
-    level: str(s.level),
-    marvelous: str(s.marvelous),
-    perfect: str(s.perfect),
-    great: str(s.great),
-    good: str(s.good),
-    ok: str(s.ok),
-    miss: str(s.miss),
-    max_combo: str(s.max_combo),
-    fast_count: str(s.fast_count),
-    slow_count: str(s.slow_count),
-  }
-}
-
-function numOrNull(v: string): number | null {
-  const t = v.trim()
-  if (t === '') return null
-  const n = Number(t)
-  return Number.isFinite(n) ? n : null
-}
-
-function strOrNull(v: string): string | null {
-  const t = v.trim()
-  return t === '' ? null : t
-}
-
 export function ScoreDetailPage() {
   const dark = useIsDark()
   const { id } = useParams<{ id: string }>()
@@ -106,7 +46,6 @@ export function ScoreDetailPage() {
   const [score, setScore] = useState<Score | null>(() => (cacheKey ? getPageCache<Score>(cacheKey)?.data ?? null : null))
   const [error, setError] = useState('')
   const [showEdit, setShowEdit] = useState(false)
-  const [editForm, setEditForm] = useState<EditFormState | null>(null)
   const [showRelink, setShowRelink] = useState(false)
   const [busy, setBusy] = useState(false)
 
@@ -155,35 +94,11 @@ export function ScoreDetailPage() {
   const vsResult: 'win' | 'lose' | 'draw' | null =
     vsDiff == null ? null : vsDiff > 0 ? 'win' : vsDiff < 0 ? 'lose' : 'draw'
 
-  const openEdit = () => {
-    setEditForm(toEditForm(score))
-    setShowEdit(true)
-  }
-
-  const saveEditForm = async (e: React.FormEvent) => {
-    e.preventDefault()
-    if (!id || !editForm) return
+  const saveEditForm = async (payload: Record<string, unknown>) => {
+    if (!id) return
     setBusy(true)
     setError('')
     try {
-      const payload: Record<string, unknown> = {
-        score: numOrNull(editForm.score),
-        ex_score: numOrNull(editForm.ex_score),
-        rank: strOrNull(editForm.rank),
-        clear_lamp: strOrNull(editForm.clear_lamp),
-        flare_rank: strOrNull(editForm.flare_rank),
-        difficulty: strOrNull(editForm.difficulty) ?? score.difficulty,
-        level: numOrNull(editForm.level),
-        marvelous: numOrNull(editForm.marvelous),
-        perfect: numOrNull(editForm.perfect),
-        great: numOrNull(editForm.great),
-        good: numOrNull(editForm.good),
-        ok: numOrNull(editForm.ok),
-        miss: numOrNull(editForm.miss),
-        max_combo: numOrNull(editForm.max_combo),
-        fast_count: numOrNull(editForm.fast_count),
-        slow_count: numOrNull(editForm.slow_count),
-      }
       const r = await patchScore(id, payload)
       setScore(r.score)
       setPageCache(cacheKey, r.score)
@@ -305,7 +220,7 @@ export function ScoreDetailPage() {
           <button
             type="button"
             className={showEdit ? 'primary' : ''}
-            onClick={() => (showEdit ? setShowEdit(false) : openEdit())}
+            onClick={() => setShowEdit((v) => !v)}
           >
             {showEdit ? '編集を閉じる' : '編集'}
           </button>
@@ -329,170 +244,21 @@ export function ScoreDetailPage() {
       )}
 
       {/* Batch Edit Form (toggleable) */}
-      {showEdit && editForm && (
-        <form className="card sd-edit-form" onSubmit={saveEditForm}>
+      {showEdit && (
+        <div className="card sd-edit-form">
           <div className="row" style={{ justifyContent: 'space-between', marginBottom: 8 }}>
             <h2>記録を編集</h2>
             <span className="muted" style={{ fontSize: 12 }}>保存すると検算が再実行されます</span>
           </div>
-          <div className="sd-edit-grid">
-            <label>
-              スコア
-              <input
-                inputMode="numeric"
-                value={editForm.score}
-                onChange={(e) => setEditForm({ ...editForm, score: e.target.value })}
-              />
-            </label>
-            <label>
-              EXスコア
-              <input
-                inputMode="numeric"
-                value={editForm.ex_score}
-                onChange={(e) => setEditForm({ ...editForm, ex_score: e.target.value })}
-              />
-            </label>
-            <label>
-              ランク
-              <select
-                value={editForm.rank}
-                onChange={(e) => setEditForm({ ...editForm, rank: e.target.value })}
-              >
-                <option value="">未設定</option>
-                {withCurrentOption(RANK_OPTIONS, editForm.rank).map((r) => (
-                  <option key={r} value={r}>{r}</option>
-                ))}
-              </select>
-            </label>
-            <label>
-              クリアランプ
-              <select
-                value={editForm.clear_lamp}
-                onChange={(e) => setEditForm({ ...editForm, clear_lamp: e.target.value })}
-              >
-                <option value="">未設定</option>
-                {withCurrentOption(CLEAR_LAMP_OPTIONS, editForm.clear_lamp).map((l) => (
-                  <option key={l} value={l}>{l}</option>
-                ))}
-              </select>
-            </label>
-            <label>
-              フレアランク
-              <select
-                value={editForm.flare_rank}
-                onChange={(e) => setEditForm({ ...editForm, flare_rank: e.target.value })}
-              >
-                <option value="">なし</option>
-                {withCurrentOption(FLARE_RANK_OPTIONS, editForm.flare_rank).map((f) => (
-                  <option key={f} value={f}>{f}</option>
-                ))}
-              </select>
-            </label>
-            <label>
-              難易度
-              <select
-                value={editForm.difficulty}
-                onChange={(e) => setEditForm({ ...editForm, difficulty: e.target.value })}
-              >
-                {withCurrentOption(difficultiesForStyle(score.play_style), editForm.difficulty).map((d) => (
-                  <option key={d} value={d}>{d}</option>
-                ))}
-              </select>
-            </label>
-            <label>
-              レベル
-              <select
-                value={editForm.level}
-                onChange={(e) => setEditForm({ ...editForm, level: e.target.value })}
-              >
-                <option value="">未設定</option>
-                {withCurrentOption(LEVEL_OPTIONS.map(String), editForm.level).map((lv) => (
-                  <option key={lv} value={lv}>Lv.{lv}</option>
-                ))}
-              </select>
-            </label>
-            <label>
-              MAX COMBO
-              <input
-                inputMode="numeric"
-                value={editForm.max_combo}
-                onChange={(e) => setEditForm({ ...editForm, max_combo: e.target.value })}
-              />
-            </label>
-            <label>
-              Marvelous
-              <input
-                inputMode="numeric"
-                value={editForm.marvelous}
-                onChange={(e) => setEditForm({ ...editForm, marvelous: e.target.value })}
-              />
-            </label>
-            <label>
-              Perfect
-              <input
-                inputMode="numeric"
-                value={editForm.perfect}
-                onChange={(e) => setEditForm({ ...editForm, perfect: e.target.value })}
-              />
-            </label>
-            <label>
-              Great
-              <input
-                inputMode="numeric"
-                value={editForm.great}
-                onChange={(e) => setEditForm({ ...editForm, great: e.target.value })}
-              />
-            </label>
-            <label>
-              Good
-              <input
-                inputMode="numeric"
-                value={editForm.good}
-                onChange={(e) => setEditForm({ ...editForm, good: e.target.value })}
-              />
-            </label>
-            <label>
-              O.K.
-              <input
-                inputMode="numeric"
-                value={editForm.ok}
-                onChange={(e) => setEditForm({ ...editForm, ok: e.target.value })}
-              />
-            </label>
-            <label>
-              Miss
-              <input
-                inputMode="numeric"
-                value={editForm.miss}
-                onChange={(e) => setEditForm({ ...editForm, miss: e.target.value })}
-              />
-            </label>
-            <label>
-              FAST
-              <input
-                inputMode="numeric"
-                value={editForm.fast_count}
-                onChange={(e) => setEditForm({ ...editForm, fast_count: e.target.value })}
-              />
-            </label>
-            <label>
-              SLOW
-              <input
-                inputMode="numeric"
-                value={editForm.slow_count}
-                onChange={(e) => setEditForm({ ...editForm, slow_count: e.target.value })}
-              />
-            </label>
-          </div>
-          <div className="row" style={{ marginTop: 12 }}>
-            <button type="submit" className="primary" disabled={busy}>
-              {busy ? '保存中…' : '変更を保存'}
-            </button>
-            <button type="button" disabled={busy} onClick={() => setShowEdit(false)}>
-              キャンセル
-            </button>
-          </div>
-        </form>
+          <ScoreEditForm
+            score={score}
+            busy={busy}
+            showInlineImage={score.needs_review === 1}
+            submitLabel="変更を保存"
+            onSubmit={saveEditForm}
+            onCancel={() => setShowEdit(false)}
+          />
+        </div>
       )}
 
       {/* Useful Highlights Grid */}

@@ -1080,6 +1080,7 @@ test("validateScorePatch accepts valid partial updates and rejects invalid value
   assert.equal(validateScorePatch({ score: 995000, ex_score: 1800, level: 17, difficulty: "EXPERT" }), null);
   assert.equal(validateScorePatch({ ex_score: null, marvelous: 0, rank: "AAA", clear_lamp: null, review_status: "waiting_master" }), null);
   assert.equal(validateScorePatch({ review_status: null }), null);
+  assert.equal(validateScorePatch({ played_at: 1700000000000 }), null);
 
   assert.match(validateScorePatch({ score: -1 }) ?? "", /score/);
   assert.match(validateScorePatch({ score: 1000001 }) ?? "", /score/);
@@ -1092,6 +1093,10 @@ test("validateScorePatch accepts valid partial updates and rejects invalid value
   assert.match(validateScorePatch({ difficulty: "NORMAL" }) ?? "", /difficulty/);
   assert.match(validateScorePatch({ rank: 123 }) ?? "", /rank/);
   assert.match(validateScorePatch({ review_status: "done" }) ?? "", /review_status/);
+  assert.match(validateScorePatch({ played_at: 0 }) ?? "", /played_at/);
+  assert.match(validateScorePatch({ played_at: -100 }) ?? "", /played_at/);
+  assert.match(validateScorePatch({ played_at: null }) ?? "", /played_at/);
+  assert.match(validateScorePatch({ played_at: "2026-01-01" }) ?? "", /played_at/);
 });
 
 test("extractDdrBpm handles simple, multi-game, per-difficulty, except, and versioned BPM strings", () => {

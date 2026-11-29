@@ -444,7 +444,7 @@ scoresRoutes.delete("/api/scores/:id", async (c) => {
 const PATCHABLE = [
   "score", "ex_score", "marvelous", "perfect", "great", "good", "ok", "miss",
   "rank", "clear_lamp", "flare_rank", "max_combo", "fast_count", "slow_count",
-  "difficulty", "level", "review_status",
+  "difficulty", "level", "review_status", "played_at",
 ] as const;
 
 scoresRoutes.patch("/api/scores/:id", async (c) => {
