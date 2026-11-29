@@ -71,6 +71,7 @@ CREATE INDEX idx_scores_played ON scores(played_at);
 - リクエスト: `multipart/form-data`、フィールド `file`（画像）、任意で `source`、任意で `played_at`（ISO文字列。写真の撮影日時=EXIF由来。妥当な範囲（2010年以降・未来+1時間以内）ならその値を scores.played_at に採用し、無効ならアップロード時刻を使う）、任意で `bulk`（`1` のとき一括取り込みモード：Gemini のモデル内リトライを1回に縮小する）。
 - 無料枠切れ: 試した全モデルが最終的に 429 で失敗した場合は `429 {error:"quota_exhausted", detail}` を返す（クライアントはその日の送信を止める）。それ以外の抽出失敗は従来どおり `502`。
 - 重複検出: 受信画像バイト列の SHA-256 を scores.image_hash と照合し、一致したら Gemini を呼ばずに `409 {error:"duplicate", score_id}` を返す（migration 0002 適用後に有効。未適用時はチェックをスキップ）。
+- 同一プレイの二重登録マージ: 登録直後、`played_at` と `score` が一致する既存行があれば同一プレイの二重登録とみなして1行にマージする（再撮影した写真はバイト列が変わるためハッシュでは捕捉できない）。残す行はデータの完全な方で、欠けた項目はもう一方から補完し、検算は再計算する。マージした場合は `200 {score, previous, merged:true, removed}`、しなかった場合は従来どおり `201` を返す。
 - 非詳細タブのスキップ: 抽出の `result_tab` が詳細リザルト（DETAIL）以外（プレーグラフ/フレア等）の場合、判定データが存在しない画像として登録せず `200 {skipped:true, reason:"not_detail_result", song_title}` を返す（クライアントはエラー扱いせずキューから除き、スキップとして表示する）。判定の優先順位は (1) 判定一式が揃い EX検算（＋譜面特定時は判定合計の恒等式）も一致する読み取りは、タブ報告が誤っていても詳細リザルトとみなす (2) `result_tab` の報告 (3) `result_tab` が得られなかった場合のフォールバック（EX SCORE・MAX COMBO が無く判定の大半も欠けた読み取りを非詳細とみなす）。タブ名が読めなかった（null）だけでは登録は妨げられない。
 - 処理: 画像を長辺1600px相当のまま Gemini に送信（Workers では受け取った Blob をそのまま中継し、リサイズはフロント側で行う前提。未リサイズでも受け付ける）→ 抽出 → 自プレイヤー確定 → 曲名寄せ → 検算 → D1保存。
 - 自プレイヤー確定: 環境変数 `MY_DANCER_NAME`（例 4TUNA）と正規化比較（大文字小文字無視、前後空白除去）で一致したプレイヤーを採用。ソロは player_1。バーサスで両方一致しない場合は player_1 を仮採用し `needs_review=1`、`raw_extraction` に全体を保存。
@@ -131,6 +132,7 @@ CREATE INDEX idx_scores_played ON scores(played_at);
 → エクスポート JSON（`{scores: [...]}`、GET /api/export の形式）の取り込み。`{imported, skipped, errors, error_count}` を返す。
 - 形式検証: `id`（必須・文字列）、`score`（0〜1,000,000の整数）、`played_at`（正の整数・epoch ms）、`play_style`（SP/DP）、`difficulty`（必須）、その他は整数/null・文字列/null の型チェック。不適合の行は `errors`（最大20件、`{index, reason}`）に記録し取り込まない。
 - 重複排除: 同じ `id` または同じ `image_hash`（非 null の場合）の行はスキップする（`skipped` に数える）。ペイロード内の重複も同様。export に含まれる結合フィールド（song_title / artist / chart_max_ex）は無視する。
+- 取り込み後、`played_at` と `score` が一致する行同士（既存行と id/hash の異なる二重登録を含む）は1行にマージし、除去した行数を `merged` に数える。
 - 取り込みは 100 件ずつのバッチで INSERT する。失敗したバッチの行は `errors` に記録する（image_hash 列が無い DB では失敗するため、migration 0002 適用済みであること）。
 
 ### GET /api/export
@@ -144,6 +146,9 @@ CREATE INDEX idx_scores_played ON scores(played_at);
 
 ### DELETE /api/scores/:id
 - スコア記録を削除する（存在しない曲名の誤読レコード等の除去用）。→ `{ok: true}`、無ければ 404。
+
+### POST /api/admin/dedupe-scores
+- `played_at` と `score` が一致するスコア行のグループをすべて1行にマージする（同一プレイの二重登録の後始末）。残す行はデータの完全な方で、欠けた項目は他方から補完し、検算を再計算する。要確認画像は残る行の id に引き継ぐ。→ `{groups, removed, keptIds}`。日次 Cron（マスタ同期後）でも自動実行される。
 
 ### POST /api/admin/relink
 - chart_id が NULL の全スコアについて曲名寄せ（完全一致＋あいまい照合）を再実行し、特定できたものを紐付けて検算を再実行する。→ `{checked, linked, remaining}`

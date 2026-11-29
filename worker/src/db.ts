@@ -8,6 +8,7 @@ import {
   expandMaster,
   findRedundantCorrections,
   judgeSumDeficitToLearn,
+  mergeScoreRows,
   normalizeTitle,
   planSync,
   prepareTitleIndex,
@@ -561,4 +562,124 @@ export async function recheckChartScores(env: Env, chartId: string): Promise<num
     }
   }
   return resolved;
+}
+
+// ---- duplicate scores (same played_at + score) ----
+
+async function copyReviewImage(env: Env, fromId: string, toId: string): Promise<boolean> {
+  if (!env.JACKETS) return false;
+  const got = await env.JACKETS.getWithMetadata<{ content_type?: string }>(
+    `${REVIEW_IMG_PREFIX}${fromId}`,
+    "arrayBuffer",
+  ).catch(() => null);
+  if (!got?.value) return false;
+  await env.JACKETS.put(`${REVIEW_IMG_PREFIX}${toId}`, got.value, {
+    expirationTtl: REVIEW_IMG_TTL_SEC,
+    metadata: got.metadata ?? { content_type: "image/webp" },
+  });
+  return true;
+}
+
+export async function findScoresAt(
+  db: D1Database,
+  playedAt: number,
+  score: number,
+): Promise<Record<string, any>[]> {
+  const { results } = await db
+    .prepare("SELECT * FROM scores WHERE played_at = ? AND score = ? ORDER BY created_at ASC")
+    .bind(playedAt, score)
+    .all<Record<string, any>>();
+  return results;
+}
+
+/**
+ * Merge one duplicate group (rows sharing played_at + score) into a
+ * single row: the most complete row survives with its missing fields
+ * filled from the others, checks are recomputed, review images are
+ * preserved under the surviving id, and the donor rows are deleted.
+ */
+export async function mergeScoreGroup(
+  env: Env,
+  rows: Record<string, any>[],
+): Promise<{ keptId: string; removedIds: string[] } | null> {
+  const res = mergeScoreRows(rows);
+  if (!res) return null;
+  const merged: Record<string, any> = { ...res.keeper };
+  const chart = merged.chart_id ? await getChart(env.DB, String(merged.chart_id)) : null;
+  if (chart) {
+    merged.play_style = chart.play_style;
+    merged.difficulty = chart.difficulty;
+    if (merged.level == null) merged.level = chart.level;
+  }
+  const playerUnresolved = isPlayerUnresolved(merged, env.MY_DANCER_NAME);
+  const checks = recomputeChecks(merged, chart, { playerUnresolved });
+  merged.ex_check = checks.ex_check;
+  merged.judge_sum_check = checks.judge_sum_check;
+  merged.needs_review = checks.needs_review;
+  if (checks.needs_review === 0) {
+    merged.review_status = null;
+    merged.has_review_image = 0;
+  }
+
+  // Keep a review image under the surviving id: the keeper's own if
+  // it has one, otherwise copy a donor's before the donor is deleted.
+  if (merged.has_review_image === 1) {
+    const keeperHad = rows.find((r) => String(r.id) === String(merged.id))?.has_review_image === 1;
+    if (!keeperHad) {
+      const donor = rows.find((r) => res.donorIds.includes(String(r.id)) && r.has_review_image === 1);
+      if (donor) await copyReviewImage(env, String(donor.id), String(merged.id));
+    }
+  }
+
+  const extraCols = ["image_hash", "raw_extraction", "has_review_image", "review_status", "created_at"] as const;
+  await env.DB
+    .prepare(
+      `UPDATE scores SET ${[...SCORE_COLUMNS, ...extraCols].map((col) => `${col} = ?`).join(", ")} WHERE id = ?`,
+    )
+    .bind(
+      ...fieldsToValues(merged as ScoreFields),
+      ...extraCols.map((col) => merged[col] ?? null),
+      merged.id,
+    )
+    .run();
+  for (const donorId of res.donorIds) {
+    await env.DB.prepare("DELETE FROM scores WHERE id = ?").bind(donorId).run();
+    await deleteReviewImage(env, donorId);
+  }
+  if (checks.needs_review === 0) {
+    await deleteReviewImage(env, String(merged.id));
+  }
+  return { keptId: String(merged.id), removedIds: res.donorIds };
+}
+
+/** Merge the duplicate group at one (played_at, score), if any. */
+export async function dedupeScoresAt(
+  env: Env,
+  playedAt: number,
+  score: number,
+): Promise<{ keptId: string | null; removedIds: string[] }> {
+  const rows = await findScoresAt(env.DB, playedAt, score);
+  if (rows.length === 0) return { keptId: null, removedIds: [] };
+  if (rows.length === 1) return { keptId: String(rows[0].id), removedIds: [] };
+  const res = await mergeScoreGroup(env, rows);
+  return { keptId: res?.keptId ?? String(rows[0].id), removedIds: res?.removedIds ?? [] };
+}
+
+/** Merge every duplicate (played_at, score) group in the database. */
+export async function dedupeAllScores(
+  env: Env,
+): Promise<{ groups: number; removed: number; keptIds: string[] }> {
+  const { results: groups } = await env.DB
+    .prepare(
+      "SELECT played_at, score FROM scores GROUP BY played_at, score HAVING COUNT(*) > 1",
+    )
+    .all<{ played_at: number; score: number }>();
+  let removed = 0;
+  const keptIds: string[] = [];
+  for (const g of groups) {
+    const res = await dedupeScoresAt(env, g.played_at, g.score);
+    removed += res.removedIds.length;
+    if (res.keptId) keptIds.push(res.keptId);
+  }
+  return { groups: groups.length, removed, keptIds };
 }

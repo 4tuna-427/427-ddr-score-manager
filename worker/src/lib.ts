@@ -5,3 +5,4 @@ export * from "./lib/validation";
 export * from "./lib/master";
 export * from "./lib/stats";
 export * from "./lib/bpm";
+export * from "./lib/dedupe";

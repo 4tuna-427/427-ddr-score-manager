@@ -2,6 +2,7 @@ import { Hono } from "hono";
 import { cors } from "hono/cors";
 import {
   DEFAULT_MASTER_URL,
+  dedupeAllScores,
   recheckLinkedNeedsReviewScores,
   relinkUnlinkedScores,
   syncMaster,
@@ -70,8 +71,9 @@ const handler: ExportedHandler<Env> = {
           const recheck = hasWrites
             ? await recheckLinkedNeedsReviewScores(env)
             : { resolved: 0 };
+          const dedupe = await dedupeAllScores(env);
           console.log(
-            `[cron sync] master songs=${r.songs} charts=${r.charts} writes: songs=${r.songWrites} charts=${r.chartWrites} relinked=${relink.linked} resolved=${recheck.resolved}` +
+            `[cron sync] master songs=${r.songs} charts=${r.charts} writes: songs=${r.songWrites} charts=${r.chartWrites} relinked=${relink.linked} resolved=${recheck.resolved} deduped=${dedupe.removed}` +
               (r.redundantCorrections.length > 0
                 ? ` redundant_corrections=${r.redundantCorrections.join(",")}`
                 : ""),

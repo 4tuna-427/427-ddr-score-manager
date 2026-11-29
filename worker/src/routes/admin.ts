@@ -1,6 +1,7 @@
 import { Hono } from "hono";
 import {
   DEFAULT_MASTER_URL,
+  dedupeAllScores,
   getChart,
   recheckChartScores,
   recheckLinkedNeedsReviewScores,
@@ -16,6 +17,12 @@ adminRoutes.post("/api/admin/relink", async (c) => {
   const relink = await relinkUnlinkedScores(c.env);
   const recheck = await recheckLinkedNeedsReviewScores(c.env);
   return c.json({ ...relink, ...recheck });
+});
+
+// ---- POST /api/admin/dedupe-scores ----
+adminRoutes.post("/api/admin/dedupe-scores", async (c) => {
+  const res = await dedupeAllScores(c.env);
+  return c.json(res);
 });
 
 // ---- GET /api/corrections ----

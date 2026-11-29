@@ -14,6 +14,7 @@ import {
   applyChartLinkToScore,
   attachReviewDetails,
   buildFields,
+  dedupeScoresAt,
   deleteReviewImage,
   fieldsToValues,
   findChartByTitle,
@@ -119,9 +120,18 @@ scoresRoutes.post("/api/analyze", async (c) => {
     .bind(id, ...fieldsToValues(fields), imageHash, source, JSON.stringify(extraction), hasReviewImage, playedAt, now)
     .run();
 
-  const score = await getScore(c.env.DB, id);
+  // Same play registered twice (re-photographed screen, a retry that
+  // landed after the original succeeded, ...): the image_hash check
+  // above only catches identical bytes, so merge on (played_at,
+  // score) as well and answer with the surviving row.
+  const dedup = await dedupeScoresAt(c.env, playedAt, fields.score);
+  const finalId = dedup.keptId ?? id;
+  const score = await getScore(c.env.DB, finalId);
   if (score) await attachReviewDetails(c.env.DB, [score as Record<string, any>], c.env.MY_DANCER_NAME);
-  return c.json({ score, previous }, 201);
+  return c.json(
+    { score, previous, ...(dedup.removedIds.length > 0 ? { merged: true, removed: dedup.removedIds.length } : {}) },
+    dedup.removedIds.length > 0 ? 200 : 201,
+  );
 });
 
 // ---- POST /api/import ----
@@ -267,9 +277,25 @@ scoresRoutes.post("/api/import", async (c) => {
       }
     }
   }
+  // Merge duplicates the import may have created or met: rows that
+  // share (played_at, score) with an existing row under a different
+  // id/hash (e.g. an export from another install) are one play.
+  let merged = 0;
+  const paIdx = IMPORT_COLUMNS.indexOf("played_at");
+  const scIdx = IMPORT_COLUMNS.indexOf("score");
+  const seenKeys = new Set<string>();
+  for (const v of valid) {
+    const key = `${v.values[paIdx]}|${v.values[scIdx]}`;
+    if (seenKeys.has(key)) continue;
+    seenKeys.add(key);
+    const res = await dedupeScoresAt(c.env, v.values[paIdx] as number, v.values[scIdx] as number);
+    merged += res.removedIds.length;
+  }
+
   return c.json({
     imported,
     skipped,
+    merged,
     errors: [...errors, ...insertErrors].slice(0, 20),
     error_count: errors.length + insertErrors.length,
   });
