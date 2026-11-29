@@ -76,7 +76,7 @@ CREATE INDEX idx_scores_played ON scores(played_at);
 - 処理: 画像を長辺1600px相当のまま Gemini に送信（Workers では受け取った Blob をそのまま中継し、リサイズはフロント側で行う前提。未リサイズでも受け付ける）→ 抽出 → 自プレイヤー確定 → 曲名寄せ → 検算 → D1保存。
 - 自プレイヤー確定: 環境変数 `MY_DANCER_NAME`（例 4TUNA）と正規化比較（大文字小文字無視、前後空白除去）で一致したプレイヤーを採用。ソロは player_1。バーサスで両方一致しない場合は player_1 を仮採用し `needs_review=1`、`raw_extraction` に全体を保存。
 - 曲名寄せ: 抽出タイトルを正規化（NFKC、ゼロ幅除去、記号・空白除去、小文字化）して songs.title_normalized と完全一致を検索。一意なら chart を特定（play_style+difficulty）。完全一致が無い場合はあいまい照合（末尾の【アーティスト】等の除去、混同しやすい文字 1/l/i・0/o の畳み込み、編集距離ベースの類似度）にフォールバックし、類似度 0.90 以上で2位に明確な差がある場合のみ自動で紐付ける。それ以外は chart_id=NULL、needs_review=1（要確認画面に候補が提示される）。
-- 検算: EX = (marvelous+ok)*3 + perfect*2 + great。判定合計 = marvelous+perfect+great+good+miss は、リザルト画面の仕様（フリーズNG・ショック被弾は Miss 扱い、保持フリーズ・回避ショックは O.K.）により charts.notes + charts.freeze + COALESCE(charts.shock, 0) − ok と比較する（freeze か ok が無い場合は notes と比較。charts が無い/notes が無い場合は 'no_master'）。また ok > freeze + COALESCE(shock, 0)、max_combo > notes + COALESCE(shock, 0) も異常値として検出し、不一致・異常は needs_review=1。なお O.K. の末尾に隣接項目（Good/Miss）の数字が混入する誤読（例: 8→80）については、末尾桁を落とした候補で EX検算と判定合計の両方が一致し上限にも収まる場合に限り、取り込み時に自動補正する（証明できない場合は補正せず要確認に残す。原読取は raw_extraction に残る）。
+- 検算: EX = (marvelous+ok)*3 + perfect*2 + great。判定合計 = marvelous+perfect+great+good+miss は、リザルト画面の仕様（フリーズNG・ショック被弾は Miss 扱い、保持フリーズ・回避ショックは O.K.）により charts.notes + charts.freeze + COALESCE(charts.shock, 0) − ok と比較する（freeze か ok が無い場合は notes と比較。charts が無い/notes が無い場合は 'no_master'）。また ok > freeze + COALESCE(shock, 0)、max_combo > notes + COALESCE(shock, 0) も異常値として検出し、不一致・異常は needs_review=1。さらにクリアランプは画像読み取りだけでなく判定からも導出して照合する（`lamp_mismatch`）: フルコンボは「miss = 0、かつ（譜面特定時は）max_combo = notes + COALESCE(shock, 0)」で判定し、種別は Good を含めば FC、Great を含めば GFC、Perfect を含めば PFC、全て Marvelous なら MFC とする。読み取りランプと導出が食い違う場合（種別違い／FCでないのにFCランプ／FCなのに非FCランプ／miss と max_combo の矛盾）も needs_review=1 になる。ランプ未読や判定欠損では照合しない。FAILED のランプは対象外。なお O.K. の末尾に隣接項目（Good/Miss）の数字が混入する誤読（例: 8→80）については、末尾桁を落とした候補で EX検算と判定合計の両方が一致し上限にも収まる場合に限り、取り込み時に自動補正する（証明できない場合は補正せず要確認に残す。原読取は raw_extraction に残る）。
 - 同時フリーズの不足（migration 0009）: 同じタイミングで始まるフリーズはゲーム内で1イベントとして数えられるため、マスタが矢印本数で数える freeze との差が譜面ごとに固定の不足 P（= 同時開始グループの Σ(本数−1)）になる。不足のみ・EX検算一致・判定合計だけが要確認理由のプレイは、その不足分を charts.judge_sum_deficit として学習し（取り込み時と /api/admin/relink の再チェック時。学習済みの値は上書きしない）、以後は期待合計から P を引いて照合する。余り（+方向）は学習せず従来どおりフラグを立てる。日次マスター同期はこの列を比較・上書きしない。Blew My Mind CSP は P=1 をマイグレーションで初期値として入れてあり、1116 CSP はマスタの freeze 数が資料間で食い違う（13 と 14）ため初期値は入れず、学習に任せる。
 - レスポンス 201: `{score: <scores行>, previous: {score, ex_score, diff, played_at} | null}`（previous は同一 chart の直前レコード）
 
@@ -150,6 +150,9 @@ CREATE INDEX idx_scores_played ON scores(played_at);
 
 ### POST /api/admin/dedupe-scores
 - `played_at` と `score` が一致するスコア行のグループをすべて1行にマージする（同一プレイの二重登録の後始末）。残す行はデータの完全な方で、欠けた項目は他方から補完し、検算を再計算する。要確認画像は残る行の id に引き継ぐ。→ `{groups, removed, keptIds}`。日次 Cron（マスタ同期後）でも自動実行される。
+
+### POST /api/admin/recheck-all
+- 全スコア行に現在の検算を再実行し、needs_review / ex_check / judge_sum_check を両方向に更新する（新たに不一致になった行は要確認化し、解消した行は解除する）。新しい検算（例: ランプ照合）を過去分へ適用する洗い直し用。→ `{checked, updated, newly_flagged, cleared, flagged_reasons}`（flagged_reasons は新規に要確認化した行の理由コード別件数）
 
 ### POST /api/admin/relink
 - chart_id が NULL の全スコアについて曲名寄せ（完全一致＋あいまい照合）を再実行し、特定できたものを紐付けて検算を再実行する。→ `{checked, linked, remaining}`

@@ -77,6 +77,34 @@ export function describeReason(r: ReviewReason): { label: string; detail: string
         detail: `読取 MAX COMBO (${fmtNum(d.max_combo)}) が譜面の最大コンボ数 (${fmtNum(d.max_notes)}) を超えています。`,
         tone: 'score',
       }
+    case 'lamp_mismatch': {
+      if (d.reason === 'kind_mismatch') {
+        return {
+          label: 'FCランプ不一致',
+          detail: `読取ランプ ${d.read_lamp ?? '?'} ですが、判定（Good ${fmtNum(d.good)}・Great ${fmtNum(d.great)}・Perfect ${fmtNum(d.perfect)}）からは ${d.derived_lamp ?? '?'} です。`,
+          tone: 'score',
+        }
+      }
+      if (d.reason === 'not_fc') {
+        return {
+          label: 'FCランプ不一致',
+          detail: `読取ランプ ${d.read_lamp ?? '?'} ですが、Miss が ${fmtNum(d.miss)} 件あるためフルコンボではありません。`,
+          tone: 'score',
+        }
+      }
+      if (d.reason === 'fc_not_read') {
+        return {
+          label: 'FCランプ不一致',
+          detail: `判定からは ${d.derived_lamp ?? '?'} ですが、読取ランプは ${d.read_lamp ?? '?'} です。`,
+          tone: 'score',
+        }
+      }
+      return {
+        label: '判定・コンボ不整合',
+        detail: `Miss (${fmtNum(d.miss)}) と MAX COMBO (${fmtNum(d.max_combo)}、最大 ${fmtNum(d.expected_combo)}) が矛盾しています。`,
+        tone: 'score',
+      }
+    }
     case 'player_unresolved':
       return {
         label: 'プレイヤー未確定',

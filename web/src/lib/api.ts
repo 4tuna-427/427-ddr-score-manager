@@ -31,6 +31,7 @@ export interface ReviewReason {
     | 'judge_sum_mismatch'
     | 'ok_exceeds_max'
     | 'max_combo_exceeds_notes'
+    | 'lamp_mismatch'
     | 'player_unresolved'
   detail?: Record<string, number | string | null>
 }

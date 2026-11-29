@@ -3,6 +3,7 @@ import {
   DEFAULT_MASTER_URL,
   dedupeAllScores,
   getChart,
+  recheckAllScores,
   recheckChartScores,
   recheckLinkedNeedsReviewScores,
   relinkUnlinkedScores,
@@ -17,6 +18,12 @@ adminRoutes.post("/api/admin/relink", async (c) => {
   const relink = await relinkUnlinkedScores(c.env);
   const recheck = await recheckLinkedNeedsReviewScores(c.env);
   return c.json({ ...relink, ...recheck });
+});
+
+// ---- POST /api/admin/recheck-all ----
+adminRoutes.post("/api/admin/recheck-all", async (c) => {
+  const res = await recheckAllScores(c.env);
+  return c.json(res);
 });
 
 // ---- POST /api/admin/dedupe-scores ----

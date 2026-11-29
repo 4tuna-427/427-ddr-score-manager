@@ -56,6 +56,7 @@ export type ReviewReasonCode =
   | "judge_sum_mismatch"
   | "ok_exceeds_max"
   | "max_combo_exceeds_notes"
+  | "lamp_mismatch"
   | "player_unresolved";
 
 export interface ReviewReason {

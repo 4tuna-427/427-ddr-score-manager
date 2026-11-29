@@ -564,6 +564,91 @@ export async function recheckChartScores(env: Env, chartId: string): Promise<num
   return resolved;
 }
 
+/**
+ * Re-run the current checks over EVERY score row (not just flagged
+ * ones) and persist the outcome in both directions: rows that newly
+ * fail (e.g. after a new check was added) become needs_review, rows
+ * that no longer fail are cleared. The summary carries a reason
+ * histogram for the newly flagged rows.
+ */
+export async function recheckAllScores(
+  env: Env,
+): Promise<{
+  checked: number;
+  updated: number;
+  newly_flagged: number;
+  cleared: number;
+  flagged_reasons: Record<string, number>;
+}> {
+  const { results: rows } = await env.DB
+    .prepare("SELECT * FROM scores")
+    .all<Record<string, any>>();
+  let updated = 0;
+  let newlyFlagged = 0;
+  let cleared = 0;
+  const flaggedReasons: Record<string, number> = {};
+  for (const row of rows) {
+    const playerUnresolved = isPlayerUnresolved(row, env.MY_DANCER_NAME);
+    let chart: ChartDbRow | null = null;
+    if (row.chart_id) {
+      chart = await getChart(env.DB, String(row.chart_id));
+      if (chart) {
+        const learned = await learnJudgeSumDeficit(env.DB, row as any, chart, {
+          songLinked: !!row.song_id,
+          playerUnresolved,
+        });
+        if (learned) chart = learned;
+      }
+    }
+    const ev = evaluateScore(row as any, chart, {
+      songLinked: !!row.song_id,
+      chartLinked: !!chart,
+      playerUnresolved,
+    });
+    const needsReview = ev.needs_review ? 1 : 0;
+    if (
+      needsReview === row.needs_review &&
+      ev.ex_check === row.ex_check &&
+      ev.judge_sum_check === row.judge_sum_check
+    ) {
+      continue;
+    }
+    updated += 1;
+    if (needsReview === 0 && row.needs_review === 1) {
+      cleared += 1;
+      await env.DB
+        .prepare(
+          `UPDATE scores SET ex_check = ?, judge_sum_check = ?, needs_review = 0,
+           review_status = NULL, has_review_image = 0 WHERE id = ?`,
+        )
+        .bind(ev.ex_check, ev.judge_sum_check, row.id)
+        .run();
+      await deleteReviewImage(env, String(row.id));
+    } else if (needsReview === 1 && row.needs_review === 0) {
+      newlyFlagged += 1;
+      for (const r of ev.reasons) {
+        flaggedReasons[r.code] = (flaggedReasons[r.code] ?? 0) + 1;
+      }
+      await env.DB
+        .prepare("UPDATE scores SET ex_check = ?, judge_sum_check = ?, needs_review = 1 WHERE id = ?")
+        .bind(ev.ex_check, ev.judge_sum_check, row.id)
+        .run();
+    } else {
+      await env.DB
+        .prepare("UPDATE scores SET ex_check = ?, judge_sum_check = ? WHERE id = ?")
+        .bind(ev.ex_check, ev.judge_sum_check, row.id)
+        .run();
+    }
+  }
+  return {
+    checked: rows.length,
+    updated,
+    newly_flagged: newlyFlagged,
+    cleared,
+    flagged_reasons: flaggedReasons,
+  };
+}
+
 // ---- duplicate scores (same played_at + score) ----
 
 async function copyReviewImage(env: Env, fromId: string, toId: string): Promise<boolean> {

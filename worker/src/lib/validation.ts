@@ -121,7 +121,44 @@ export type ScoreCheckInput = Pick<
   score?: number | null;
   level?: number | null;
   max_combo?: number | null;
+  clear_lamp?: string | null;
 };
+
+export type FcLampKind = "FC" | "GFC" | "PFC" | "MFC";
+export const FC_LAMP_KINDS: readonly string[] = ["FC", "GFC", "PFC", "MFC"];
+
+/**
+ * Derive the full-combo lamp from the judgments instead of trusting
+ * the lamp read alone. Returns null when a judgment needed for the
+ * derivation is missing.
+ *
+ * - Full combo: Miss is 0 and, when the chart is known and MAX COMBO
+ *   was read, the combo reaches the chart's maximum (notes + shock).
+ *   When those two signals contradict each other the reads themselves
+ *   are inconsistent: fc is null and conflict is true.
+ * - Kind: FC when any Good, GFC when any Great, PFC when any Perfect,
+ *   MFC when every tap judgment is Marvelous (O.K. does not matter).
+ */
+export function deriveFcLamp(
+  p: Pick<ScoreCheckInput, "marvelous" | "perfect" | "great" | "good" | "miss" | "max_combo">,
+  chart: ChartLike | null | undefined,
+): { fc: boolean | null; kind: FcLampKind | null; conflict: boolean } | null {
+  if (p.marvelous == null || p.perfect == null || p.great == null || p.good == null || p.miss == null) {
+    return null;
+  }
+  const comboFull =
+    chart?.notes != null && p.max_combo != null
+      ? p.max_combo === chart.notes + (chart.shock ?? 0)
+      : null;
+  const missZero = p.miss === 0;
+  if (comboFull != null && comboFull !== missZero) {
+    return { fc: null, kind: null, conflict: true };
+  }
+  const fc = missZero && comboFull !== false;
+  if (!fc) return { fc: false, kind: null, conflict: false };
+  const kind: FcLampKind = p.good > 0 ? "FC" : p.great > 0 ? "GFC" : p.perfect > 0 ? "PFC" : "MFC";
+  return { fc: true, kind, conflict: false };
+}
 
 /** Compute explicit review reasons for a score row against its linked song/chart. */
 export function computeReviewReasons(
@@ -197,6 +234,65 @@ export function computeReviewReasons(
         code: "max_combo_exceeds_notes",
         detail: { max_combo: p.max_combo, max_notes: maxCombo },
       });
+    }
+  }
+  // Clear-lamp cross-check: the lamp read from the image must agree
+  // with the FC kind the judgments derive (see deriveFcLamp). A
+  // missing lamp read is not flagged — only contradictions are.
+  const readLamp = p.clear_lamp ?? null;
+  if (readLamp != null) {
+    const derived = deriveFcLamp(p, chart);
+    if (derived?.conflict) {
+      reasons.push({
+        code: "lamp_mismatch",
+        detail: {
+          reason: "miss_combo_conflict",
+          read_lamp: readLamp,
+          derived_lamp: null,
+          miss: p.miss ?? null,
+          max_combo: p.max_combo ?? null,
+          expected_combo: chart?.notes != null ? chart.notes + (chart.shock ?? 0) : null,
+        },
+      });
+    } else if (derived) {
+      const readIsFc = FC_LAMP_KINDS.includes(readLamp);
+      if (readIsFc && derived.fc === false) {
+        reasons.push({
+          code: "lamp_mismatch",
+          detail: {
+            reason: "not_fc",
+            read_lamp: readLamp,
+            derived_lamp: null,
+            miss: p.miss ?? null,
+            max_combo: p.max_combo ?? null,
+            expected_combo: chart?.notes != null ? chart.notes + (chart.shock ?? 0) : null,
+          },
+        });
+      } else if (!readIsFc && derived.fc === true && readLamp !== "FAILED") {
+        reasons.push({
+          code: "lamp_mismatch",
+          detail: {
+            reason: "fc_not_read",
+            read_lamp: readLamp,
+            derived_lamp: derived.kind,
+            miss: p.miss ?? null,
+            max_combo: p.max_combo ?? null,
+            expected_combo: chart?.notes != null ? chart.notes + (chart.shock ?? 0) : null,
+          },
+        });
+      } else if (readIsFc && derived.fc === true && derived.kind != null && derived.kind !== readLamp) {
+        reasons.push({
+          code: "lamp_mismatch",
+          detail: {
+            reason: "kind_mismatch",
+            read_lamp: readLamp,
+            derived_lamp: derived.kind,
+            good: p.good ?? null,
+            great: p.great ?? null,
+            perfect: p.perfect ?? null,
+          },
+        });
+      }
     }
   }
   if (opts.playerUnresolved) {
