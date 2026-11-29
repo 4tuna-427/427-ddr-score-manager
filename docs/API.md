@@ -159,7 +159,9 @@ CREATE INDEX idx_scores_played ON scores(played_at);
 - `played_at` と `score` が一致するスコア行のグループをすべて1行にマージする（同一プレイの二重登録の後始末）。残す行はデータの完全な方で、欠けた項目は他方から補完し、検算を再計算する。要確認画像は残る行の id に引き継ぐ。→ `{groups, removed, keptIds}`。日次 Cron（マスタ同期後）でも自動実行される。
 
 ### POST /api/admin/recheck-all
-- 全スコア行に現在の検算を再実行し、needs_review / ex_check / judge_sum_check を両方向に更新する（新たに不一致になった行は要確認化し、解消した行は解除する）。新しい検算（例: ランプ照合）を過去分へ適用する洗い直し用。→ `{checked, updated, newly_flagged, cleared, flagged_reasons}`（flagged_reasons は新規に要確認化した行の理由コード別件数）
+全スコアを現在のチェックで洗い直す（チャンク処理）
+- 全スコア行に現在の検算を再実行し、needs_review / ex_check / judge_sum_check を両方向に更新する（新たに不一致になった行は要確認化し、解消した行は解除する）。新しい検算（例: ランプ照合）を過去分へ適用する洗い直し用。
+- 無料枠の D1 クエリ上限（1回の実行あたり50件）のためチャンク処理になっている。ボディ無しで呼ぶと先頭チャンクを処理し、`{checked, updated, newly_flagged, cleared, flagged_reasons, done, next_cursor}` を返す（flagged_reasons はそのチャンクで新規に要確認化した行の理由コード別件数）。`done` が false の間は `{cursor: next_cursor}` をボディに付けて繰り返し呼ぶこと。全チャンクの合計が全体の結果になる。
 
 ### POST /api/admin/relink
 - chart_id が NULL の全スコアについて曲名寄せ（完全一致＋あいまい照合）を再実行し、特定できたものを紐付けて検算を再実行する。→ `{checked, linked, remaining}`

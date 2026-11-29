@@ -564,40 +564,74 @@ export async function recheckChartScores(env: Env, chartId: string): Promise<num
   return resolved;
 }
 
-/**
- * Re-run the current checks over EVERY score row (not just flagged
- * ones) and persist the outcome in both directions: rows that newly
- * fail (e.g. after a new check was added) become needs_review, rows
- * that no longer fail are cleared. The summary carries a reason
- * histogram for the newly flagged rows.
- */
-export async function recheckAllScores(
-  env: Env,
-): Promise<{
+export interface RecheckAllResult {
   checked: number;
   updated: number;
   newly_flagged: number;
   cleared: number;
   flagged_reasons: Record<string, number>;
-}> {
+  done: boolean;
+  next_cursor: string | null;
+}
+
+/**
+ * Re-run the current checks over score rows (not just flagged ones)
+ * and persist the outcome in both directions: rows that newly fail
+ * (e.g. after a new check was added) become needs_review, rows that
+ * no longer fail are cleared. The summary carries a reason histogram
+ * for the newly flagged rows.
+ *
+ * Chunked on purpose: the Workers free plan allows only 50 D1
+ * queries per invocation, so charts are preloaded with one query,
+ * rows are paged by id cursor, and each call stops after a bounded
+ * number of row updates. The caller repeats with `next_cursor`
+ * until `done` is true.
+ */
+export async function recheckAllScores(
+  env: Env,
+  opts?: { cursor?: string | null; limit?: number },
+): Promise<RecheckAllResult> {
+  const limit = Math.min(Math.max(opts?.limit ?? 100, 1), 200);
+  const cursor = opts?.cursor ?? "";
+  const UPDATE_BUDGET = 25;
+  const { results: chartRows } = await env.DB
+    .prepare("SELECT * FROM charts")
+    .all<ChartDbRow>();
+  const chartById = new Map(chartRows.map((ch) => [ch.chart_id, ch]));
   const { results: rows } = await env.DB
-    .prepare("SELECT * FROM scores")
+    .prepare("SELECT * FROM scores WHERE id > ? ORDER BY id ASC LIMIT ?")
+    .bind(cursor, limit)
     .all<Record<string, any>>();
+  let checked = 0;
   let updated = 0;
   let newlyFlagged = 0;
   let cleared = 0;
+  // D1 write queries spent by this call: score updates AND the
+  // judge-sum-deficit learning updates inside learnJudgeSumDeficit
+  // both count toward the per-invocation limit, so both are budgeted.
+  let writes = 0;
   const flaggedReasons: Record<string, number> = {};
+  let lastProcessedId: string | null = null;
+  let processedAll = true;
   for (const row of rows) {
+    if (writes >= UPDATE_BUDGET) {
+      processedAll = false;
+      break;
+    }
     const playerUnresolved = isPlayerUnresolved(row, env.MY_DANCER_NAME);
     let chart: ChartDbRow | null = null;
     if (row.chart_id) {
-      chart = await getChart(env.DB, String(row.chart_id));
+      chart = chartById.get(String(row.chart_id)) ?? null;
       if (chart) {
         const learned = await learnJudgeSumDeficit(env.DB, row as any, chart, {
           songLinked: !!row.song_id,
           playerUnresolved,
         });
-        if (learned) chart = learned;
+        if (learned) {
+          chart = learned;
+          chartById.set(learned.chart_id, learned);
+          writes += 1;
+        }
       }
     }
     const ev = evaluateScore(row as any, chart, {
@@ -606,6 +640,8 @@ export async function recheckAllScores(
       playerUnresolved,
     });
     const needsReview = ev.needs_review ? 1 : 0;
+    checked += 1;
+    lastProcessedId = String(row.id);
     if (
       needsReview === row.needs_review &&
       ev.ex_check === row.ex_check &&
@@ -614,6 +650,7 @@ export async function recheckAllScores(
       continue;
     }
     updated += 1;
+    writes += 1;
     if (needsReview === 0 && row.needs_review === 1) {
       cleared += 1;
       await env.DB
@@ -640,12 +677,18 @@ export async function recheckAllScores(
         .run();
     }
   }
+  // Done only when every fetched row was processed and the page was
+  // not full (a full page may have more rows behind it; the next call
+  // then returns an empty page and finishes).
+  const done = processedAll && rows.length < limit;
   return {
-    checked: rows.length,
+    checked,
     updated,
     newly_flagged: newlyFlagged,
     cleared,
     flagged_reasons: flaggedReasons,
+    done,
+    next_cursor: done ? null : (lastProcessedId ?? (cursor === "" ? null : cursor)),
   };
 }
 

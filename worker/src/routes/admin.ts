@@ -21,8 +21,18 @@ adminRoutes.post("/api/admin/relink", async (c) => {
 });
 
 // ---- POST /api/admin/recheck-all ----
+// Chunked (free-plan D1 query limit): an optional JSON body
+// { cursor, limit } pages through the scores; callers repeat with
+// next_cursor until done. A body-less call starts from the top.
 adminRoutes.post("/api/admin/recheck-all", async (c) => {
-  const res = await recheckAllScores(c.env);
+  const body = (await c.req.json().catch(() => null)) as {
+    cursor?: string;
+    limit?: number;
+  } | null;
+  const res = await recheckAllScores(c.env, {
+    cursor: body?.cursor ?? null,
+    limit: body?.limit,
+  });
   return c.json(res);
 });
 
