@@ -129,6 +129,13 @@ CREATE INDEX idx_scores_played ON scores(played_at);
 ### GET /api/close-calls
 → あと少しリスト `{items}`。各譜面のベストスコアのプレイから、AAA（990,000点）まで 10,000 点以内のものと、次のランプまで判定 5 個以内のものを抽出する（`kind: "aaa" | "lamp"`、`gap` は AAA までの点数差または次ランプまでの判定数、`next_lamp` はランプ種のみ付く）。ランプの距離は lib の `lampGap`（CLEAR/LIFE4→FC は Miss 数、FC→GFC は Great+Good−1、GFC→PFC は Great+Good、PFC→MFC は Perfect 数。FAILED は対象外）。ランプ種を先に、各グループ内で gap 昇順。譜面は1件につき最大2エントリ（aaa/lamp）。各 item には曲名・アーティスト・譜面情報が付く。
 
+### GET /api/recommendations?style=SP|DP
+→ おすすめ譜面 `{date, style, daily, close_calls, flare_candidates, threshold_candidates}`。SP と DP は分けて集計する（既定は SP。混ぜると日替わりプールがプレイしない方のスタイルで埋まるため）。集計はすべて要確認を除くクリーンなプレイ（needs_review = 0）のみが対象（Browse と同じ定義）。
+- `daily`: 今日のおすすめ（最大3件）。JST の日付と chart_id のハッシュで決定的に選ぶため、その日は固定で翌日に変わる。対象は Lv15〜18 で、プールの優先順は あと少し（close-calls 該当）→ 未プレイ → 30日以上プレイしていない譜面。各プールからまず1件ずつ、残りをハッシュ順に埋める。各 item に `reason`（`close_call` / `unplayed` / `stale`）と、close_call の場合は `gap` / `next_lamp` / `kind`、stale の場合は `stale_days` が付く。
+- `close_calls`: あと少しで格上げ（最大5件）。GET /api/close-calls と同じ gap 算出（`computeCloseCalls`）だが、こちらは要確認プレイをベスト候補から除外する。
+- `flare_candidates`: フレアランクアップ候補（最大5件）。主戦場 Lv16〜18 で、ベストフレアランクが目標（Lv16/17 は EX、Lv18 は IX）まであと1〜2ランクの譜面。あと1ランク → あと2ランク、同距離ではレベルが高い順。各 item に `best_flare` / `goal_rank` / `distance` が付く。
+- `threshold_candidates`: 節目まであと少し（最大3件）。ベストスコアが次の節目（AA+ 950,000 / AAA 990,000）まで 50,000 以内の譜面を gap 昇順。AAA の close-calls に載る譜面は除外する。各 item に `best_score` / `threshold` / `gap` が付く。
+
 ### POST /api/import
 → エクスポート JSON（`{scores: [...]}`、GET /api/export の形式）の取り込み。`{imported, skipped, errors, error_count}` を返す。
 - 形式検証: `id`（必須・文字列）、`score`（0〜1,000,000の整数）、`played_at`（正の整数・epoch ms）、`play_style`（SP/DP）、`difficulty`（必須）、その他は整数/null・文字列/null の型チェック。不適合の行は `errors`（最大20件、`{index, reason}`）に記録し取り込まない。

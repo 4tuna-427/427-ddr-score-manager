@@ -488,6 +488,60 @@ export function getCloseCalls(): Promise<{ items: CloseCall[] }> {
   return request('/api/close-calls')
 }
 
+export interface RecoChart {
+  chart_id: string
+  song_id: string
+  title: string
+  artist: string | null
+  play_style: string
+  difficulty: string
+  level: number | null
+  has_jacket: boolean
+}
+
+export interface DailyReco extends RecoChart {
+  reason: 'close_call' | 'unplayed' | 'stale'
+  stale_days: number | null
+  plays: number
+  last_played_at: number | null
+  gap: number | null
+  next_lamp: string | null
+  kind: 'aaa' | 'lamp' | null
+}
+
+export interface CloseCallReco extends RecoChart {
+  kind: 'aaa' | 'lamp'
+  gap: number
+  next_lamp: string | null
+  score: number
+  clear_lamp: string | null
+}
+
+export interface FlareReco extends RecoChart {
+  best_flare: string
+  goal_rank: string
+  distance: number
+}
+
+export interface ThresholdReco extends RecoChart {
+  best_score: number
+  threshold: number
+  gap: number
+}
+
+export interface Recommendations {
+  date: string
+  style: 'SP' | 'DP'
+  daily: DailyReco[]
+  close_calls: CloseCallReco[]
+  flare_candidates: FlareReco[]
+  threshold_candidates: ThresholdReco[]
+}
+
+export function getRecommendations(style: 'SP' | 'DP'): Promise<Recommendations> {
+  return request(`/api/recommendations?style=${style}`)
+}
+
 export interface ImportResult {
   imported: number
   skipped: number

@@ -3,10 +3,29 @@ import { Link, useSearchParams } from 'react-router-dom'
 import { useQueue } from '../lib/queue'
 import { ResultCard } from '../components/ResultCard'
 import { DiffBadge } from '../components/DiffBadge'
-import { getApiToken, getLatestDaySummary, type LatestDaySummary } from '../lib/api'
+import {
+  getApiToken,
+  getLatestDaySummary,
+  getRecommendations,
+  type DailyReco,
+  type LatestDaySummary,
+  type Recommendations,
+} from '../lib/api'
 import { fcLabel, flareBadgeClass, highlightFlareRank } from '../lib/badges'
 import { useDataVersion } from '../lib/dataCache'
 import { exRatePercent } from '../lib/stats'
+
+function gapText(kind: 'aaa' | 'lamp' | null, gap: number | null, nextLamp: string | null): string {
+  if (gap == null) return ''
+  if (kind === 'aaa') return `AAAまであと${gap.toLocaleString()}`
+  return `あと${gap}件で${nextLamp ?? ''}`
+}
+
+function dailyReasonText(d: DailyReco): string {
+  if (d.reason === 'close_call') return gapText(d.kind, d.gap, d.next_lamp)
+  if (d.reason === 'unplayed') return '未プレイ'
+  return d.stale_days != null ? `${d.stale_days}日ぶり` : '久しぶり'
+}
 
 function isImageFile(file: File): boolean {
   if (file.type.startsWith('image/')) return true
@@ -19,16 +38,33 @@ export function HomePage() {
   const [params] = useSearchParams()
   const shared = params.get('shared') === '1'
   const [summary, setSummary] = useState<LatestDaySummary | null>(null)
+  const [reco, setReco] = useState<Recommendations | null>(null)
+  const [recoStyle, setRecoStyle] = useState<'SP' | 'DP'>(() => {
+    try {
+      return localStorage.getItem('ddr.recoStyle') === 'DP' ? 'DP' : 'SP'
+    } catch {
+      return 'SP'
+    }
+  })
   const [dragging, setDragging] = useState(false)
   const dragDepthRef = useRef(0)
 
   useEffect(() => {
     if (!getApiToken()) {
       setSummary(null)
+      setReco(null)
       return
     }
     getLatestDaySummary().then(setSummary).catch(() => setSummary(null))
   }, [dataVersion])
+
+  useEffect(() => {
+    if (!getApiToken()) {
+      setReco(null)
+      return
+    }
+    getRecommendations(recoStyle).then(setReco).catch(() => setReco(null))
+  }, [dataVersion, recoStyle])
 
   useEffect(() => {
     const hasFiles = (e: DragEvent) =>
@@ -102,6 +138,105 @@ export function HomePage() {
             ))}
           </div>
           <button type="button" onClick={clearResults}>結果カードを閉じる</button>
+        </div>
+      )}
+
+      {reco && (
+        <div className="card">
+          <div className="reco-head">
+            <h2>おすすめ</h2>
+            <div className="segmented reco-seg" role="group" aria-label="スタイル">
+              {(['SP', 'DP'] as const).map((s) => (
+                <button
+                  key={s}
+                  type="button"
+                  className={recoStyle === s ? 'active' : ''}
+                  aria-pressed={recoStyle === s}
+                  onClick={() => {
+                    setRecoStyle(s)
+                    try {
+                      localStorage.setItem('ddr.recoStyle', s)
+                    } catch {
+                      // storage unavailable: the toggle still works for this session
+                    }
+                  }}
+                >
+                  {s}
+                </button>
+              ))}
+            </div>
+          </div>
+          {reco.style === recoStyle && reco.daily.length === 0 && reco.close_calls.length === 0 && reco.flare_candidates.length === 0 && reco.threshold_candidates.length === 0 && (
+            <p className="muted">この条件のおすすめはまだありません。</p>
+          )}
+          {reco.style === recoStyle && reco.daily.length > 0 && (
+            <>
+              <h3 className="reco-sub">今日のおすすめ</h3>
+              <ul className="update-list">
+                {reco.daily.map((d) => (
+                  <li key={d.chart_id}>
+                    <Link to={`/charts/${encodeURIComponent(d.chart_id)}`} className="update-row">
+                      <DiffBadge style={d.play_style} difficulty={d.difficulty} level={d.level} />
+                      <span className="update-title">{d.title}</span>
+                      <span className="muted reco-reason">{dailyReasonText(d)}</span>
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
+          {reco.style === recoStyle && reco.close_calls.length > 0 && (
+            <>
+              <h3 className="reco-sub">あと少しで格上げ</h3>
+              <ul className="update-list">
+                {reco.close_calls.map((cc) => (
+                  <li key={cc.chart_id}>
+                    <Link to={`/charts/${encodeURIComponent(cc.chart_id)}`} className="update-row">
+                      <DiffBadge style={cc.play_style} difficulty={cc.difficulty} level={cc.level} />
+                      <span className="update-title">{cc.title}</span>
+                      <span className="muted reco-reason">{gapText(cc.kind, cc.gap, cc.next_lamp)}</span>
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
+          {reco.style === recoStyle && reco.flare_candidates.length > 0 && (
+            <>
+              <h3 className="reco-sub">フレアランクアップ候補</h3>
+              <ul className="update-list">
+                {reco.flare_candidates.map((fc) => (
+                  <li key={fc.chart_id}>
+                    <Link to={`/charts/${encodeURIComponent(fc.chart_id)}`} className="update-row">
+                      <DiffBadge style={fc.play_style} difficulty={fc.difficulty} level={fc.level} />
+                      <span className="update-title">{fc.title}</span>
+                      <span className="muted reco-reason">
+                        現在 {fc.best_flare} ・ あと{fc.distance}ランクで {fc.goal_rank}
+                      </span>
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
+          {reco.style === recoStyle && reco.threshold_candidates.length > 0 && (
+            <>
+              <h3 className="reco-sub">節目まであと少し</h3>
+              <ul className="update-list">
+                {reco.threshold_candidates.map((tc) => (
+                  <li key={tc.chart_id}>
+                    <Link to={`/charts/${encodeURIComponent(tc.chart_id)}`} className="update-row">
+                      <DiffBadge style={tc.play_style} difficulty={tc.difficulty} level={tc.level} />
+                      <span className="update-title">{tc.title}</span>
+                      <span className="muted reco-reason">
+                        {tc.threshold >= 990000 ? 'AAA' : 'AA+'}まであと{tc.gap.toLocaleString()}
+                      </span>
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
         </div>
       )}
 

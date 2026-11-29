@@ -612,3 +612,10 @@ button.danger { color: var(--danger); border-color: var(--danger); }
 }
 .history-row-time { font-size: 12.5px; min-width: 36px; text-align: right; }
 .history-row-judge { font-size: 12.5px; min-width: 54px; text-align: right; }
+.reco-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.reco-head h2 { margin: 0; }
+.reco-seg { margin-bottom: 0; }
+.reco-seg button { min-height: 32px; padding: 4px 14px; font-size: 13px; }
+.reco-sub { font-size: 14px; margin: 12px 0 4px; }
+.reco-sub:first-of-type { margin-top: 4px; }
+.reco-reason { font-size: 12.5px; white-space: nowrap; flex: none; }

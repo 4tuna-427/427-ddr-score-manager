@@ -12,6 +12,7 @@ import { scoresRoutes } from "./routes/scores";
 import { browseRoutes } from "./routes/browse";
 import { statsRoutes } from "./routes/stats";
 import { adminRoutes } from "./routes/admin";
+import { recommendationsRoutes } from "./routes/recommendations";
 
 export type { Env };
 
@@ -55,6 +56,7 @@ app.route("/", scoresRoutes);
 app.route("/", browseRoutes);
 app.route("/", statsRoutes);
 app.route("/", adminRoutes);
+app.route("/", recommendationsRoutes);
 
 const handler: ExportedHandler<Env> = {
   fetch: app.fetch,

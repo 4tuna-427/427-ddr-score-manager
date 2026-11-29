@@ -6,3 +6,4 @@ export * from "./lib/master";
 export * from "./lib/stats";
 export * from "./lib/bpm";
 export * from "./lib/dedupe";
+export * from "./lib/recommend";
