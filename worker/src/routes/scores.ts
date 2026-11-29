@@ -4,6 +4,7 @@ import {
   evaluateScore,
   impliedMasterNotes,
   isDetailResult,
+  jstDateString,
   jstDayStartMs,
   parsePlayedAt,
   validateScorePatch,
@@ -385,6 +386,23 @@ scoresRoutes.get("/api/scores", async (c) => {
     .all();
   await attachReviewDetails(c.env.DB, results as Record<string, any>[], c.env.MY_DANCER_NAME);
   return c.json({ items: results, total: totalRow?.n ?? 0 });
+});
+
+// ---- GET /api/scores/dates ----
+scoresRoutes.get("/api/scores/dates", async (c) => {
+  const { results } = await c.env.DB
+    .prepare("SELECT played_at FROM scores")
+    .all<{ played_at: number }>();
+  const counts = new Map<string, number>();
+  for (const r of results) {
+    if (typeof r.played_at !== "number" || !Number.isFinite(r.played_at)) continue;
+    const d = jstDateString(r.played_at);
+    counts.set(d, (counts.get(d) ?? 0) + 1);
+  }
+  const dates = [...counts.entries()]
+    .map(([date, plays]) => ({ date, plays }))
+    .sort((a, b) => (a.date < b.date ? 1 : -1));
+  return c.json({ dates });
 });
 
 // ---- GET /api/scores/:id ----

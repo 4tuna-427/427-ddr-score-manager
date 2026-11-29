@@ -149,3 +149,42 @@ test("GET /api/scores filters by JST date and validates format", async () => {
   assert.equal(capturedBinds[0][0], Date.parse("2026-11-28T00:00:00+09:00"));
   assert.equal(capturedBinds[0][1], Date.parse("2026-11-29T00:00:00+09:00"));
 });
+
+test("GET /api/scores/dates aggregates JST play dates in descending order", async () => {
+  const rows = [
+    { played_at: Date.parse("2026-11-28T00:30:00+09:00") },
+    { played_at: Date.parse("2026-11-28T23:59:59+09:00") },
+    { played_at: Date.parse("2026-11-29T00:00:00+09:00") },
+    { played_at: Date.parse("2025-04-01T12:00:00+09:00") },
+  ];
+  const mockDb = {
+    prepare(_sql: string) {
+      const stmt = {
+        bind() { return stmt; },
+        async first() { return null; },
+        async all<T>() {
+          return { results: rows as T[], success: true, meta: {} };
+        },
+        async run() { return { results: [], success: true, meta: {} }; },
+      };
+      return stmt as unknown as D1PreparedStatement;
+    },
+    async batch() { return []; },
+    async exec() { return { count: 0, duration: 0 }; },
+    async dump() { return new ArrayBuffer(0); },
+  } as unknown as D1Database;
+
+  const env: Env = {
+    DB: mockDb,
+    API_TOKEN: "test-token",
+    GEMINI_API_KEY: "test-gemini-key",
+  };
+  const res = await app.request("/api/scores/dates", { headers: { "X-API-Token": "test-token" } }, env);
+  assert.equal(res.status, 200);
+  const body = (await res.json()) as { dates: { date: string; plays: number }[] };
+  assert.deepEqual(body.dates, [
+    { date: "2026-11-29", plays: 1 },
+    { date: "2026-11-28", plays: 2 },
+    { date: "2025-04-01", plays: 1 },
+  ]);
+});

@@ -418,7 +418,10 @@ input[type="file"] { padding: 8px; width: 100%; }
   display: grid; grid-auto-flow: column; grid-template-rows: repeat(7, 14px);
   gap: 3px; overflow-x: auto; padding-bottom: 4px;
 }
-.cal-cell { width: 14px; height: 14px; border-radius: 3px; background: var(--track); }
+.cal-cell { display: block; width: 14px; height: 14px; border-radius: 3px; background: var(--track); }
+.cal-cell-link { cursor: pointer; text-decoration: none; transition: transform 0.1s ease; }
+.cal-cell-link:hover { transform: scale(1.22); outline: 1.5px solid var(--brand-dark); outline-offset: 1px; }
+[data-theme="dark"] .cal-cell-link:hover { outline-color: var(--brand-2); }
 .cal-cell.cal-pad { background: transparent; }
 .cal-cell.cal-1 { background: #bfe9d2; }
 .cal-cell.cal-2 { background: #51dd95; }
@@ -618,12 +621,134 @@ button.danger { color: var(--danger); border-color: var(--danger); }
   min-height: auto; width: 18px; height: 18px;
 }
 
-/* History page: date filter bar, day grouping, and 2-row layout */
+/* History page: play date picker, day grouping, and 2-row layout */
 .history-filter-bar {
-  display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
   margin-bottom: 12px;
 }
-.history-filter-bar input[type="date"] { flex: 1; min-width: 160px; max-width: 240px; }
+.pdp-wrap { position: relative; }
+.pdp-bar {
+  display: flex; align-items: center; gap: 6px; flex-wrap: wrap;
+}
+.pdp-step {
+  flex: none; min-width: 40px; min-height: 44px; padding: 0 10px;
+  font-size: 20px; line-height: 1; font-weight: 700;
+  display: inline-flex; align-items: center; justify-content: center;
+}
+.pdp-step:disabled { opacity: 0.38; cursor: not-allowed; }
+.pdp-trigger {
+  flex: 1 1 180px; min-width: 0; max-width: 300px;
+  display: inline-flex; align-items: center; gap: 8px;
+  padding: 8px 12px; min-height: 44px;
+  font-size: 14.5px; font-weight: 700; text-align: left;
+  font-variant-numeric: tabular-nums;
+}
+.pdp-trigger.active {
+  border-color: var(--brand-dark);
+  background: var(--notice-bg);
+  color: var(--notice-ink);
+}
+[data-theme="dark"] .pdp-trigger.active {
+  border-color: var(--brand-2);
+}
+.pdp-trigger:disabled { opacity: 0.55; cursor: not-allowed; }
+.pdp-icon { flex: none; opacity: 0.85; }
+.pdp-trigger-text {
+  flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.pdp-caret { flex: none; font-size: 12px; opacity: 0.7; }
+.pdp-clear { flex: none; padding: 8px 12px; font-size: 13.5px; }
+
+.pdp-popover {
+  position: absolute; top: calc(100% + 6px); left: 0; z-index: 30;
+  width: min(356px, 100%);
+  background: var(--surface); border: 1px solid var(--line); border-radius: 14px;
+  padding: 12px;
+  box-shadow: 0 10px 28px rgba(16, 22, 19, 0.16);
+}
+[data-theme="dark"] .pdp-popover {
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.48);
+}
+.pdp-empty-msg { margin: 8px 4px; text-align: center; }
+
+.pdp-head {
+  display: flex; align-items: center; gap: 6px; margin-bottom: 10px;
+}
+.pdp-month-nav {
+  flex: none; min-width: 36px; min-height: 36px; padding: 0 8px;
+  font-size: 12px; border-radius: 8px;
+  display: inline-flex; align-items: center; justify-content: center;
+}
+.pdp-month-nav:disabled { opacity: 0.35; cursor: not-allowed; }
+.pdp-month-select {
+  flex: 1; min-width: 0; min-height: 36px; padding: 4px 10px;
+  font-size: 14px; font-weight: 700; text-align: center;
+  border: 1px solid var(--line); border-radius: 8px;
+  background: var(--surface-muted); color: var(--ink);
+  cursor: pointer;
+}
+
+.pdp-weekdays {
+  display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px;
+  margin-bottom: 6px; text-align: center;
+  font-size: 11.5px; font-weight: 700; color: var(--muted);
+}
+.pdp-weekdays .sun { color: var(--down); }
+.pdp-weekdays .sat { color: #3f8cff; }
+
+.pdp-days {
+  display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px;
+}
+.pdp-pad { height: 42px; }
+.pdp-day {
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  height: 42px; min-height: 42px; padding: 2px; border-radius: 9px;
+  border: 1px solid transparent;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.1;
+}
+.pdp-day.unplayed {
+  background: transparent; color: var(--muted); opacity: 0.36;
+  cursor: default;
+}
+.pdp-day.played { cursor: pointer; transition: transform 0.08s ease; }
+.pdp-day.played:hover { transform: translateY(-1px); }
+.pdp-day.played.cal-1 { background: #bfe9d2; color: #052e1b; }
+.pdp-day.played.cal-2 { background: #51dd95; color: #052e1b; }
+.pdp-day.played.cal-3 { background: #0b7a43; color: #ffffff; }
+[data-theme="dark"] .pdp-day.played.cal-1 { background: #1f4d33; color: #e8f1ea; }
+[data-theme="dark"] .pdp-day.played.cal-2 { background: #2f9d63; color: #042314; }
+[data-theme="dark"] .pdp-day.played.cal-3 { background: #6ddc99; color: #052e1b; }
+
+.pdp-day.played.selected {
+  border-color: var(--ink);
+  box-shadow: 0 0 0 2px var(--surface), 0 0 0 4px var(--brand-dark);
+}
+[data-theme="dark"] .pdp-day.played.selected {
+  border-color: #ffffff;
+  box-shadow: 0 0 0 2px var(--surface), 0 0 0 4px var(--brand-2);
+}
+.pdp-day-num { font-size: 13.5px; font-weight: 800; }
+.pdp-day-count { font-size: 10px; font-weight: 700; opacity: 0.85; margin-top: 1px; }
+
+.pdp-foot {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  margin-top: 10px; padding-top: 8px; border-top: 1px solid var(--line);
+}
+.pdp-legend {
+  display: inline-flex; align-items: center; gap: 4px; font-size: 11.5px;
+}
+.pdp-legend-dot {
+  display: inline-block; width: 11px; height: 11px; border-radius: 3px;
+}
+.pdp-legend-dot.cal-1 { background: #bfe9d2; }
+.pdp-legend-dot.cal-2 { background: #51dd95; }
+.pdp-legend-dot.cal-3 { background: #0b7a43; }
+[data-theme="dark"] .pdp-legend-dot.cal-1 { background: #1f4d33; }
+[data-theme="dark"] .pdp-legend-dot.cal-2 { background: #2f9d63; }
+[data-theme="dark"] .pdp-legend-dot.cal-3 { background: #6ddc99; }
+.pdp-all-btn {
+  min-height: 32px; padding: 4px 10px; font-size: 12.5px; border-radius: 8px;
+}
 .history-day-card { padding: 12px 14px; }
 .history-day-head {
   display: flex; align-items: baseline; justify-content: space-between; gap: 8px;

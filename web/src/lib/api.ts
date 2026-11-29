@@ -202,6 +202,15 @@ export async function fetchExportBlob(): Promise<Blob> {
   return res.blob()
 }
 
+export interface PlayDateSummary {
+  date: string
+  plays: number
+}
+
+export function listPlayDates(): Promise<{ dates: PlayDateSummary[] }> {
+  return request('/api/scores/dates')
+}
+
 export function listScores(params: { limit?: number; offset?: number; needsReview?: boolean; date?: string } = {}): Promise<{ items: Score[]; total: number }> {
   const q = new URLSearchParams()
   q.set('limit', String(params.limit ?? 50))

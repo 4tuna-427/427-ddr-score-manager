@@ -1,14 +1,21 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { listScores, type Score } from '../lib/api'
+import { useSearchParams } from 'react-router-dom'
+import { listPlayDates, listScores, type PlayDateSummary, type Score } from '../lib/api'
 import { fetchUpToCount, getDataVersion, getPageCache, setPageCache, useScrollRestore } from '../lib/dataCache'
+import { PlayDatePicker } from '../components/PlayDatePicker'
 import { ScoreRowLink } from '../components/ScoreRow'
 
 const PAGE = 50
+const DATE_RE = /^\d{4}-\d{2}-\d{2}$/
 
 interface HistoryCache {
   date: string
   items: Score[]
   total: number
+}
+
+interface PlayDatesCache {
+  dates: PlayDateSummary[]
 }
 
 interface DayGroup {
@@ -43,14 +50,33 @@ function groupByJstDate(items: Score[]): DayGroup[] {
   return groups
 }
 
+function parseDateParam(raw: string | null): string {
+  return raw && DATE_RE.test(raw) ? raw : ''
+}
+
 export function HistoryPage() {
-  const [cached] = useState(() => getPageCache<HistoryCache>('history'))
-  const [selectedDate, setSelectedDate] = useState<string>(() => cached?.data.date ?? '')
-  const [items, setItems] = useState<Score[]>(() => cached?.data.items ?? [])
-  const [total, setTotal] = useState(() => cached?.data.total ?? 0)
+  const [searchParams, setSearchParams] = useSearchParams()
+  const selectedDate = parseDateParam(searchParams.get('date'))
+
+  const initialCache = useMemo(() => {
+    const c = getPageCache<HistoryCache>('history')
+    return c && c.data.date === selectedDate ? c : null
+    // Only read initial cache snapshot once on mount.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
+  const initialDatesCache = useMemo(() => getPageCache<PlayDatesCache>('history-dates'), [])
+
+  const [items, setItems] = useState<Score[]>(() => initialCache?.data.items ?? [])
+  const [total, setTotal] = useState(() => initialCache?.data.total ?? 0)
   const [error, setError] = useState('')
-  const [loading, setLoading] = useState(!cached)
+  const [loading, setLoading] = useState(!initialCache)
+
+  const [playDates, setPlayDates] = useState<PlayDateSummary[]>(() => initialDatesCache?.data.dates ?? [])
+  const [datesLoading, setDatesLoading] = useState(!initialDatesCache)
+
   const reqSeqRef = useRef(0)
+  const mountedDateRef = useRef<string | null>(null)
 
   useScrollRestore('history', items.length > 0)
 
@@ -77,36 +103,64 @@ export function HistoryPage() {
       })
   }, [])
 
+  // Fetch all played dates for the calendar picker.
   useEffect(() => {
-    if (!cached) {
-      fetchPage(0, false, selectedDate)
-      return
-    }
-    if (cached.version === getDataVersion()) return
+    if (initialDatesCache && initialDatesCache.version === getDataVersion()) return
     let alive = true
-    const seq = ++reqSeqRef.current
-    const date = cached.data.date
-    const targetCount = Math.max(PAGE, cached.data.items.length)
-    fetchUpToCount((offset, limit) => listScores({ limit, offset, date: date || undefined }), targetCount, PAGE)
+    setDatesLoading(true)
+    listPlayDates()
       .then((r) => {
-        if (!alive || seq !== reqSeqRef.current) return
-        setItems(r.items)
-        setTotal(r.total)
-        setPageCache<HistoryCache>('history', { date, items: r.items, total: r.total })
+        if (!alive) return
+        setPlayDates(r.dates)
+        setPageCache<PlayDatesCache>('history-dates', { dates: r.dates })
       })
-      .catch((e) => {
-        if (alive && seq === reqSeqRef.current) setError(e instanceof Error ? e.message : String(e))
+      .catch(() => {
+        // Non-fatal: history list itself still works even if play-dates lookup fails.
+      })
+      .finally(() => {
+        if (alive) setDatesLoading(false)
       })
     return () => { alive = false }
-    // Initial mount sync only; date changes are handled in handleDateChange.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [cached, fetchPage])
+  }, [initialDatesCache])
+
+  // Fetch history items on mount and whenever selectedDate (URL query) changes.
+  useEffect(() => {
+    const isInitialMount = mountedDateRef.current === null
+    mountedDateRef.current = selectedDate
+
+    if (isInitialMount && initialCache) {
+      if (initialCache.version === getDataVersion()) return
+      let alive = true
+      const seq = ++reqSeqRef.current
+      const date = initialCache.data.date
+      const targetCount = Math.max(PAGE, initialCache.data.items.length)
+      fetchUpToCount((offset, limit) => listScores({ limit, offset, date: date || undefined }), targetCount, PAGE)
+        .then((r) => {
+          if (!alive || seq !== reqSeqRef.current) return
+          setItems(r.items)
+          setTotal(r.total)
+          setPageCache<HistoryCache>('history', { date, items: r.items, total: r.total })
+        })
+        .catch((e) => {
+          if (alive && seq === reqSeqRef.current) setError(e instanceof Error ? e.message : String(e))
+        })
+      return () => { alive = false }
+    }
+
+    if (!isInitialMount) {
+      setItems([])
+      setTotal(0)
+    }
+    fetchPage(0, false, selectedDate)
+  }, [selectedDate, initialCache, fetchPage])
 
   const handleDateChange = (nextDate: string) => {
-    setSelectedDate(nextDate)
-    setItems([])
-    setTotal(0)
-    fetchPage(0, false, nextDate)
+    if (nextDate === selectedDate) return
+    if (nextDate) {
+      setSearchParams({ date: nextDate })
+    } else {
+      setSearchParams({})
+    }
   }
 
   const dayGroups = useMemo(() => groupByJstDate(items), [items])
@@ -115,17 +169,12 @@ export function HistoryPage() {
     <div>
       <h1>履歴（{total}件）</h1>
       <div className="history-filter-bar">
-        <input
-          type="date"
-          value={selectedDate}
-          onChange={(e) => handleDateChange(e.target.value)}
-          aria-label="日付で絞り込み"
+        <PlayDatePicker
+          dates={playDates}
+          loading={datesLoading}
+          selectedDate={selectedDate}
+          onChange={handleDateChange}
         />
-        {selectedDate && (
-          <button type="button" onClick={() => handleDateChange('')}>
-            クリア
-          </button>
-        )}
       </div>
       {loading && items.length === 0 && <p className="muted">読み込み中…</p>}
       {error && <p className="warn">{error}</p>}

@@ -36,16 +36,24 @@ function CalendarHeatmap({ calendar }: { calendar: { date: string; plays: number
         {cells.map((c, i) =>
           c === null ? (
             <span key={`pad-${i}`} className="cal-cell cal-pad" />
+          ) : c.plays > 0 ? (
+            <Link
+              key={c.date}
+              to={`/history?date=${c.date}`}
+              className={`cal-cell cal-cell-link cal-${level(c.plays)}`}
+              title={`${c.date}：${c.plays}プレイ（履歴を見る）`}
+              aria-label={`${c.date}：${c.plays}プレイの履歴を見る`}
+            />
           ) : (
             <span
               key={c.date}
-              className={`cal-cell cal-${level(c.plays)}`}
-              title={`${c.date}：${c.plays}プレイ`}
+              className="cal-cell cal-0"
+              title={`${c.date}：0プレイ`}
             />
           ),
         )}
       </div>
-      <p className="muted">直近1年（JST）。色が濃いほどプレイ数が多い日です。</p>
+      <p className="muted">直近1年（JST）。色が濃いほどプレイ数が多い日です。色付きの日をタップすると履歴を開けます。</p>
     </div>
   )
 }
