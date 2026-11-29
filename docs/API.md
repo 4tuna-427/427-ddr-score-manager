@@ -82,6 +82,7 @@ CREATE INDEX idx_scores_played ON scores(played_at);
 
 ### GET /api/browse?q=&style=&difficulty=&level=&version=&category=&played=&sort=&dir=&limit=&offset=
 → 譜面ブラウズ。マスタ全譜面に自己ベスト集計を結合して返す `{items, total}`。各 item には `category` が付く。
+- 集計対象は **要確認でないプレイ（needs_review=0）のみ**。ベストスコア／プレイ回数／最終プレイ／ベストランプ／ベストフレアのすべてが対象外になり、要確認のプレイしか無い譜面は未プレイとして表示される（難易度誤読などで誤った譜面に紐付いたプレイが実績として表示されるのを防ぐため）。要確認が解消されれば自動で集計に戻る。譜面ページの履歴（GET /api/charts/:chart_id/history）は確認用に全プレイを返す。
 - カテゴリ: 楽曲の収録バージョン（フォルダ＝初出バージョン。後から追加された譜面では分類しない）で判定する。CLASSIC = 1st〜X3 VS 2ndMIX / WHITE = (2013)〜A / GOLD = A20〜WORLD。判定は lib の `songCategory`（表記ゆれ吸収つき）。songs.version は「現行フォルダ ?? RemyWiki初出」の順で格納済みで、全1,485曲が分類できる（CLASSIC 479曲 / WHITE 306曲 / GOLD 700曲）。
 - 絞り込み: `q`（曲名の正規化部分一致 or アーティスト部分一致）、`style` SP/DP、`difficulty`、`level`（完全一致）、`version`（完全一致）、`category` = CLASSIC|WHITE|GOLD、`played` = played|unplayed
 - `sort`: level（既定）| title | notes（ノーツ数）| bpm | plays（プレイ回数）| best（ベストスコア）| recent（最終プレイ）。各キーに既定の方向があり（level/title=昇順、それ以外=降順）、`dir=asc|desc` で上書きできる。NULL の項目（ノーツ数なし・未プレイ等）は方向によらず常に最後。BPM は範囲表記（"80-160"）の場合に上限値で比較する。各行には `notes`（ノーツ数、無い譜面は null）も含まれる

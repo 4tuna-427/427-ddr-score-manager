@@ -226,9 +226,13 @@ browseRoutes.get("/api/browse", async (c) => {
   if (played === "played") where.push("pb.plays IS NOT NULL");
   if (played === "unplayed") where.push("pb.plays IS NULL");
   const whereSql = where.length ? `WHERE ${where.join(" AND ")}` : "";
+  // Aggregates count only verified plays: a needs_review play (e.g.
+  // one auto-linked to the wrong difficulty whose judge sum does not
+  // add up) must not surface as the chart's best score / lamp / flare
+  // until its review is resolved.
   const fromSql = `FROM charts c JOIN songs s ON s.song_id = c.song_id
     LEFT JOIN (SELECT chart_id, MAX(score) AS best_score, COUNT(*) AS plays, MAX(played_at) AS last_played
-               FROM scores GROUP BY chart_id) pb ON pb.chart_id = c.chart_id`;
+               FROM scores WHERE needs_review = 0 GROUP BY chart_id) pb ON pb.chart_id = c.chart_id`;
 
   const totalRow = await c.env.DB
     .prepare(`SELECT COUNT(*) AS n ${fromSql} ${whereSql}`)
@@ -300,7 +304,7 @@ browseRoutes.get("/api/browse", async (c) => {
       const { results: bestRows } = await c.env.DB
         .prepare(
           `SELECT chart_id, ex_score, rank, clear_lamp FROM scores
-           WHERE chart_id IN (${placeholders}) ORDER BY score DESC, played_at DESC`,
+           WHERE chart_id IN (${placeholders}) AND needs_review = 0 ORDER BY score DESC, played_at DESC`,
         )
         .bind(...chunk)
         .all<{ chart_id: string; ex_score: number | null; rank: string | null; clear_lamp: string | null }>();
@@ -312,7 +316,7 @@ browseRoutes.get("/api/browse", async (c) => {
       const { results: flareRows } = await c.env.DB
         .prepare(
           `SELECT chart_id, flare_rank FROM scores
-           WHERE chart_id IN (${placeholders}) AND flare_rank IS NOT NULL
+           WHERE chart_id IN (${placeholders}) AND needs_review = 0 AND flare_rank IS NOT NULL
              AND clear_lamp IS NOT NULL AND clear_lamp <> 'FAILED'`,
         )
         .bind(...chunk)
