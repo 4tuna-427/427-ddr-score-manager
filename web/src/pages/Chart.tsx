@@ -20,6 +20,7 @@ export function ChartPage() {
   const [data, setData] = useState<ChartHistory | null>(() => initialCache?.data ?? null)
   const [error, setError] = useState('')
   const [bestOnly, setBestOnly] = useState(true)
+  const [showJudge, setShowJudge] = useState(false)
 
   useScrollRestore(cacheKey || 'chart', data != null)
 
@@ -93,7 +94,7 @@ export function ChartPage() {
   const fc = fcLabel(bestLamp)
   const flare = highlightFlareRank(bestFlare, null)
   const lastPlayed = items.length > 0 ? items[items.length - 1].played_at : null
-  const hasMeta = chart.notes != null || Boolean(chart.bpm) || Boolean(chart.version) || (items.length > 0 && lastPlayed != null)
+  const hasMeta = chart.notes != null || Boolean(chart.bpm) || (items.length > 0 && lastPlayed != null)
 
   return (
     <div>
@@ -128,7 +129,6 @@ export function ChartPage() {
             <div className="browse-card-meta muted">
               {chart.notes != null && <span>{chart.notes.toLocaleString()}ノーツ</span>}
               {chart.bpm && <span>BPM {chart.bpm}</span>}
-              {chart.version && <span>{chart.version}</span>}
               {items.length > 0 && lastPlayed != null && (
                 <span>{items.length}プレイ ・ 最終 {fmtDate(lastPlayed)}</span>
               )}
@@ -177,7 +177,19 @@ export function ChartPage() {
           </ResponsiveContainer>
         )}
       </div>
-      <h2>履歴</h2>
+      <div className="chart-history-head">
+        <h2>履歴</h2>
+        <label className="toggle-switch">
+          <span>確認用</span>
+          <input
+            type="checkbox"
+            role="switch"
+            checked={showJudge}
+            onChange={(e) => setShowJudge(e.target.checked)}
+          />
+          <span className="toggle-track" aria-hidden="true" />
+        </label>
+      </div>
       {items.length === 0 ? (
         <p className="muted">記録がありません。</p>
       ) : (
@@ -185,7 +197,7 @@ export function ChartPage() {
           <ul className="update-list">
             {[...items].reverse().map((s) => (
               <li key={s.id}>
-                <ScoreRowLink score={s} timeLabel={fmtDate(s.played_at)} variant="chart" />
+                <ScoreRowLink score={s} timeLabel={fmtDate(s.played_at)} variant="chart" showJudge={showJudge} />
               </li>
             ))}
           </ul>

@@ -21,10 +21,12 @@ export function ScoreRowLink({
   score: s,
   timeLabel,
   variant = 'history',
+  showJudge = false,
 }: {
   score: Score
   timeLabel: string
   variant?: 'history' | 'chart'
+  showJudge?: boolean
 }) {
   const fc = fcLabel(s.clear_lamp)
   const flare = highlightFlareRank(s.flare_rank, s.clear_lamp)
@@ -45,7 +47,7 @@ export function ScoreRowLink({
         <span className="history-row-right">
           <span className="update-score-val">{s.score.toLocaleString()}</span>
           {ex != null && <span className="muted update-score-ex">{ex}%</span>}
-          {sum != null && (
+          {showJudge && sum != null && (
             <span className="muted history-row-judge" title="判定合計（MARVELOUS+PERFECT+GREAT+GOOD+MISS）">
               判定 {sum.toLocaleString()}
             </span>

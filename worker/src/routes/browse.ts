@@ -344,7 +344,7 @@ browseRoutes.get("/api/charts/:chart_id/history", async (c) => {
   const chartId = c.req.param("chart_id");
   const chartRow = await c.env.DB
     .prepare(
-      `SELECT charts.*, songs.title AS song_title, songs.artist AS artist, songs.version AS version, songs.has_jacket AS has_jacket
+      `SELECT charts.*, songs.title AS song_title, songs.artist AS artist, songs.version AS version, songs.bpm AS bpm, songs.has_jacket AS has_jacket
        FROM charts JOIN songs ON songs.song_id = charts.song_id WHERE charts.chart_id = ?`,
     )
     .bind(chartId)
